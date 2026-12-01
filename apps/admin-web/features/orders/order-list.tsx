@@ -1,21 +1,36 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ClipboardList, Search } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useDeferredValue, useState } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState, ErrorState } from '@/components/feedback/states';
 import { MODE_LABELS, StatusBadge } from '@/components/status/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/fields';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api/client';
-import { formatDateTime, formatIDR, formatRelative } from '@/lib/format';
+import { formatDateTime, formatElapsed, formatIDR, formatRelative } from '@/lib/format';
 import type { OrderPage } from './types';
 
 const LIMIT = 20;
+
+/**
+ * Pending queue age (spec §14: no auto-expire SLA is agreed, so show how long each order has waited).
+ * Only a passed visit start is highlighted; no other threshold is assumed.
+ */
+export function PendingAge({ createdAt, scheduledAt }: { createdAt: string; scheduledAt: string }) {
+  const pastSchedule = new Date(scheduledAt).getTime() <= Date.now();
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+      {pastSchedule && <Badge tone="danger"><AlertTriangle aria-hidden />Jadwal sudah lewat</Badge>}
+      <span className="text-xs font-semibold text-warning">Menunggu {formatElapsed(createdAt)}</span>
+    </span>
+  );
+}
 
 /** Order list shared by the clinic inbox and the platform view; `basePath` decides where rows link. */
 export function OrderList({ endpoint, basePath, defaultStatus = '', showFacility = false }: { endpoint: string; basePath: string; defaultStatus?: string; showFacility?: boolean }) {
@@ -45,6 +60,9 @@ export function OrderList({ endpoint, basePath, defaultStatus = '', showFacility
           <option value="IN_PROGRESS">Dalam proses ({counts.IN_PROGRESS ?? 0})</option>
           <option value="COMPLETED">Selesai ({counts.COMPLETED ?? 0})</option>
           <option value="REJECTED">Ditolak ({counts.REJECTED ?? 0})</option>
+          <option value="CANCELLED">Dibatalkan ({counts.CANCELLED ?? 0})</option>
+          <option value="EXPIRED">Kedaluwarsa ({counts.EXPIRED ?? 0})</option>
+          <option value="NO_SHOW">Tidak hadir ({counts.NO_SHOW ?? 0})</option>
         </Select>
         <Select aria-label="Mode" value={mode} onChange={(event) => { setMode(event.target.value); reset(); }}><option value="">Semua mode</option><option value="ON_SITE">On-site</option><option value="HOMECARE">Homecare</option></Select>
         <Input aria-label="Tanggal kunjungan mulai" type="date" value={from} onChange={(event) => { setFrom(event.target.value); reset(); }} />
@@ -55,12 +73,12 @@ export function OrderList({ endpoint, basePath, defaultStatus = '', showFacility
             <Link href={`${basePath}/${order.id}`} className="flex flex-col gap-2 px-4 py-4 hover:bg-app sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-semibold text-primary-700">{order.code}</span><StatusBadge status={order.status} />{['CONFIRMED', 'IN_PROGRESS'].includes(order.status) && order.assignmentStatus !== 'ASSIGNED' && <StatusBadge status={order.assignmentStatus} />}</div>
-                <p className="text-sm text-ink">{formatDateTime(order.scheduledAt)} · {MODE_LABELS[order.mode] ?? order.mode} · {order.patientName}{showFacility && order.facility && ` · ${order.facility.displayName}`}</p>
+                <p className="text-sm text-ink">{formatDateTime(order.scheduledAt, order.timezone)} ({order.timezone}) · {MODE_LABELS[order.mode] ?? order.mode} · {order.patientName}{showFacility && order.facility && ` · ${order.facility.displayName}`}</p>
                 <p className="truncate text-xs text-muted">{order.itemNames.join(', ')} · {order.durationMinutes} menit</p>
               </div>
               <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
                 <span className="text-sm font-semibold text-ink">{formatIDR(order.grandTotal)}</span>
-                <span className="text-xs text-muted">dipesan {formatRelative(order.createdAt)}</span>
+                {order.status === 'PENDING_APPROVAL' ? <PendingAge createdAt={order.createdAt} scheduledAt={order.scheduledAt} /> : <span className="text-xs text-muted">dipesan {formatRelative(order.createdAt)}</span>}
               </div>
             </Link>
           </li>
