@@ -10,7 +10,7 @@ RUN corepack enable && apt-get update && apt-get install -y --no-install-recomme
 WORKDIR /repo
 
 FROM base AS build
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .npmrc ./
 COPY apps/api/package.json apps/api/
 COPY apps/admin-web/package.json apps/admin-web/
 COPY packages/api-contracts/package.json packages/api-contracts/
