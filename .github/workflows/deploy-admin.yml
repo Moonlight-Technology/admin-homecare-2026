@@ -1,7 +1,7 @@
 name: Deploy admin development
 on:
   push:
-    branches: [master, codex/admin-vps-deploy]
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
