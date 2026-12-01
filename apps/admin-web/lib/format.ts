@@ -11,7 +11,7 @@ const relative = new Intl.RelativeTimeFormat('id-ID', { numeric: 'auto' });
 
 export const formatIDR = (value: string | number) => idr.format(Number(value));
 export const formatNumber = (value: number) => number.format(value);
-export const formatDateTime = (value: string | Date) => dateTime.format(new Date(value));
+export const formatDateTime = (value: string | Date, timezone = TIMEZONE) => (timezone === TIMEZONE ? dateTime : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone })).format(new Date(value));
 export const formatDate = (value: string | Date) => date.format(new Date(value));
 /** "08.00" in Asia/Jakarta. */
 export const formatTime = (value: string | Date) => time.format(new Date(value));
@@ -19,6 +19,16 @@ export const formatTime = (value: string | Date) => time.format(new Date(value))
 export const formatWeekdayDate = (value: string | Date) => weekdayDate.format(new Date(value));
 /** Today's calendar date in Asia/Jakarta, YYYY-MM-DD. */
 export const jakartaToday = (now = Date.now()) => new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
+
+/** Elapsed time without direction: "15 menit", "3 jam", "2 hari". Used for the pending approval age. */
+export function formatElapsed(since: string | Date, now = Date.now()) {
+  const minutes = Math.max(0, Math.floor((now - new Date(since).getTime()) / 60_000));
+  if (minutes < 1) return 'kurang dari 1 menit';
+  if (minutes < 60) return `${minutes} menit`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} jam`;
+  return `${Math.floor(hours / 24)} hari`;
+}
 
 /** "2 jam lalu", "kemarin". */
 export function formatRelative(value: string | Date, now = Date.now()) {

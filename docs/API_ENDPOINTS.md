@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **112 operasi**. Path sudah menyertakan prefix API.
+Total: **144 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -27,6 +27,29 @@ Total: **112 operasi**. Path sudah menyertakan prefix API.
 | POST | `/api/v1/auth/reset-password` | public | ResetPasswordDto |
 | POST | `/api/v1/auth/accept-invitation` | public | AcceptInvitationDto |
 | GET | `/api/v1/me` | authenticated | — |
+
+## Admin: Users
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/users` | platform-user:read | — |
+| POST | `/api/v1/admin/users` | platform-user:manage | InvitePlatformUserDto |
+| GET | `/api/v1/admin/users/{id}` | platform-user:read | — |
+| PATCH | `/api/v1/admin/users/{id}` | platform-user:manage | UpdatePlatformUserDto |
+| POST | `/api/v1/admin/users/{id}/status` | platform-user:manage | PlatformUserStatusDto |
+| POST | `/api/v1/admin/users/{id}/resend-invitation` | platform-user:manage | — |
+
+## Clinic: Staff
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/clinic/staff` | staff:read | — |
+| POST | `/api/v1/clinic/staff` | staff:manage | InviteStaffDto |
+| GET | `/api/v1/clinic/staff/roles` | staff:read | — |
+| GET | `/api/v1/clinic/staff/{id}` | staff:read | — |
+| PATCH | `/api/v1/clinic/staff/{id}` | staff:manage | UpdateStaffRoleDto |
+| POST | `/api/v1/clinic/staff/{id}/access` | staff:manage | StaffAccessDto |
+| POST | `/api/v1/clinic/staff/{id}/resend-invitation` | staff:manage | — |
 
 ## Dashboard
 
@@ -121,6 +144,7 @@ Total: **112 operasi**. Path sudah menyertakan prefix API.
 
 | Method | Endpoint | Akses / permission | Request body |
 |---|---|---|---|
+| GET | `/api/v1/admin/facilities/{id}/media` | facility:read | — |
 | GET | `/api/v1/admin/facilities` | facility:read | — |
 | POST | `/api/v1/admin/facilities` | facility:create | AdminCreateFacilityDto |
 | GET | `/api/v1/admin/facilities/{id}` | facility:read | — |
@@ -150,6 +174,12 @@ Total: **112 operasi**. Path sudah menyertakan prefix API.
 | POST | `/api/v1/clinic/documents/upload-init` | clinic:document:manage | DocumentUploadInitDto |
 | POST | `/api/v1/clinic/documents/complete` | clinic:document:manage | DocumentCompleteDto |
 | GET | `/api/v1/clinic/documents/{id}/url` | clinic:document:manage | — |
+| GET | `/api/v1/clinic/profile/media` | clinic:profile:read | — |
+| POST | `/api/v1/clinic/profile/media/upload-init` | clinic:profile:update | MediaUploadInitDto |
+| POST | `/api/v1/clinic/profile/media/complete` | clinic:profile:update | MediaCompleteDto |
+| PUT | `/api/v1/clinic/profile/media/order` | clinic:profile:update | MediaOrderDto |
+| PATCH | `/api/v1/clinic/profile/media/{id}` | clinic:profile:update | MediaUpdateDto |
+| DELETE | `/api/v1/clinic/profile/media/{id}` | clinic:profile:update | — |
 
 ## Documents
 
@@ -188,6 +218,24 @@ Total: **112 operasi**. Path sudah menyertakan prefix API.
 | GET | `/api/v1/clinic/practitioner-affiliations` | affiliation:read | — |
 | POST | `/api/v1/clinic/practitioner-affiliations` | affiliation:manage | ProposeAffiliationDto |
 | PATCH | `/api/v1/clinic/practitioner-affiliations/{id}` | affiliation:manage | UpdateAffiliationDto |
+
+## Admin: Practitioner documents
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/practitioners/{id}/documents` | practitioner:review | — |
+| POST | `/api/v1/admin/practitioners/{id}/credentials/{credentialId}/documents/upload-init` | practitioner:review | PractitionerDocumentUploadDto |
+| POST | `/api/v1/admin/practitioners/{id}/credentials/{credentialId}/documents/complete` | practitioner:review | PractitionerDocumentCompleteDto |
+| GET | `/api/v1/admin/practitioners/{id}/credentials/{credentialId}/documents/{documentId}/url` | practitioner:review | — |
+
+## Clinic: Practitioner documents
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/clinic/practitioners/{id}/documents` | affiliation:manage | — |
+| POST | `/api/v1/clinic/practitioners/{id}/credentials/{credentialId}/documents/upload-init` | affiliation:manage | PractitionerDocumentUploadDto |
+| POST | `/api/v1/clinic/practitioners/{id}/credentials/{credentialId}/documents/complete` | affiliation:manage | PractitionerDocumentCompleteDto |
+| GET | `/api/v1/clinic/practitioners/{id}/credentials/{credentialId}/documents/{documentId}/url` | affiliation:manage | — |
 
 ## Clinic: Offerings
 
@@ -237,9 +285,13 @@ Total: **112 operasi**. Path sudah menyertakan prefix API.
 | GET | `/api/v1/clinic/orders/{id}` | order:read | — |
 | POST | `/api/v1/clinic/orders/{id}/approve` | order:approve | — |
 | POST | `/api/v1/clinic/orders/{id}/reject` | order:approve | RejectOrderDto |
+| POST | `/api/v1/clinic/orders/{id}/cancel` | order:approve | CancelOrderDto |
 | GET | `/api/v1/clinic/orders/{id}/assignable-practitioners` | order:assign | — |
 | POST | `/api/v1/clinic/orders/{id}/assignments` | order:assign | AssignPractitionerDto |
 | DELETE | `/api/v1/clinic/orders/{id}/assignments/{assignmentId}` | order:assign | — |
+| GET | `/api/v1/clinic/orders/{id}/reschedule-slots` | order:approve | — |
+| POST | `/api/v1/clinic/orders/{id}/reschedule` | order:approve | RescheduleOrderDto |
+| POST | `/api/v1/clinic/orders/{id}/no-show` | order:progress | NoShowOrderDto |
 | POST | `/api/v1/clinic/orders/{id}/start` | order:progress | — |
 | PATCH | `/api/v1/clinic/orders/{id}/items/{itemId}/status` | order:progress | ItemStatusDto |
 | POST | `/api/v1/clinic/orders/{id}/complete` | order:progress | — |
