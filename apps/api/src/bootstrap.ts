@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { validationException } from './common/errors/validation';
 import { completeOpenApiDocument } from './common/openapi/documentation';
+import { allowedWebOrigins } from './common/access/web-origins';
 
 export const API_PREFIX = 'api/v1';
 
@@ -15,7 +16,7 @@ export function configureApp(app: INestApplication) {
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({
-    origin: config.getOrThrow<string>('WEB_ORIGIN'),
+    origin: allowedWebOrigins(config),
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Facility-Id'],
     exposedHeaders: ['X-Request-Id'],
