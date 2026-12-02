@@ -11,6 +11,10 @@ export function validateEnv(env: Record<string, unknown>) {
   if (String(env.CREDENTIAL_ENCRYPTION_KEY).length < 32) throw new Error('CREDENTIAL_ENCRYPTION_KEY must be at least 32 characters.');
   if ([env.JWT_ACCESS_SECRET, env.STORAGE_SIGNING_SECRET].includes(env.CREDENTIAL_ENCRYPTION_KEY)) throw new Error('CREDENTIAL_ENCRYPTION_KEY must differ from the other secrets.');
   if (env.BOOKINGS_API_KEY && String(env.BOOKINGS_API_KEY).length < 32) throw new Error('BOOKINGS_API_KEY must be at least 32 characters (or empty to disable bookings).');
+  if (env.ALLOW_LOCALHOST_DEV && !['true', 'false'].includes(String(env.ALLOW_LOCALHOST_DEV))) throw new Error('ALLOW_LOCALHOST_DEV must be true or false.');
+  const allowLocalhostDev = env.ALLOW_LOCALHOST_DEV === 'true';
+  if (allowLocalhostDev && env.COOKIE_SECURE !== 'true') throw new Error('ALLOW_LOCALHOST_DEV requires COOKIE_SECURE=true.');
+  if (allowLocalhostDev && (env.WEB_ORIGIN !== 'https://dev.nakeshomecare.com' || env.API_PUBLIC_URL !== 'https://dev.nakeshomecare.com/api/v1')) throw new Error('ALLOW_LOCALHOST_DEV is restricted to the Nakes development server.');
   const storageDriver = String(env.STORAGE_DRIVER || 'local');
   const expiryMode = String(env.ORDER_APPROVAL_EXPIRY_MODE || 'off');
   if (!['off', 'after_creation', 'at_visit'].includes(expiryMode)) throw new Error('ORDER_APPROVAL_EXPIRY_MODE must be off, after_creation, or at_visit.');
@@ -51,5 +55,6 @@ export function validateEnv(env: Record<string, unknown>) {
     ...(storageDriver === 'minio' ? { S3_REGION: String(env.S3_REGION || 'us-east-1'), S3_FORCE_PATH_STYLE: 'true' } : {}),
     STORAGE_DIR: String(env.STORAGE_DIR ?? './storage'),
     COOKIE_SECURE: env.COOKIE_SECURE === 'true',
+    ALLOW_LOCALHOST_DEV: allowLocalhostDev,
   };
 }

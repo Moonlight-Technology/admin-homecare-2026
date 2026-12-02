@@ -6,15 +6,16 @@ import type { Response } from 'express';
 import { Public } from '../../common/access/access.decorators';
 import type { AuthenticatedRequest } from '../../common/access/auth-context';
 import { SameOriginGuard } from '../../common/access/same-origin.guard';
+import { isLocalDevOrigin } from '../../common/access/web-origins';
 import { auditSource } from '../audit/audit.service';
 import { AccountTokensService } from './account-tokens.service';
 import { AuthService, type IssuedSession } from './auth.service';
 import { AcceptInvitationDto, AccessTokenResponse, ForgotPasswordDto, LoginDto, ResetPasswordDto } from './dto/auth.dto';
-import { REFRESH_COOKIE, refreshCookieOptions } from './tokens';
+import { LOCAL_REFRESH_COOKIE, REFRESH_COOKIE, refreshCookieOptions } from './tokens';
 
 /**
  * The access token is returned in the body and kept in browser memory; the refresh token only ever travels
- * as an HTTP-only, SameSite=Strict cookie scoped to /api/v1/auth (spec §10).
+ * as an HTTP-only cookie scoped to /api/v1/auth. The hosted session is SameSite=Strict; opt-in localhost uses a separate partitioned cookie.
  */
 @ApiTags('Auth')
 @Controller('auth')
@@ -32,7 +33,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOkResponse({ type: AccessTokenResponse })
   async login(@Body() body: LoginDto, @Req() request: AuthenticatedRequest, @Res({ passthrough: true }) response: Response): Promise<AccessTokenResponse> {
-    return this.respond(response, await this.auth.login(body.email, body.password, auditSource(request, 'PUBLIC')));
+    return this.respond(response, await this.auth.login(body.email, body.password, auditSource(request, 'PUBLIC')), request);
   }
 
   @Post('refresh')
@@ -46,9 +47,9 @@ export class AuthController {
   @ApiOkResponse({ type: AccessTokenResponse })
   async refresh(@Req() request: AuthenticatedRequest, @Res({ passthrough: true }) response: Response): Promise<AccessTokenResponse> {
     try {
-      return this.respond(response, await this.auth.refresh(request.cookies?.[REFRESH_COOKIE], auditSource(request, 'PUBLIC')));
+      return this.respond(response, await this.auth.refresh(request.cookies?.[this.cookieName(request)], auditSource(request, 'PUBLIC')), request);
     } catch (error) {
-      this.clearCookie(response);
+      this.clearCookie(response, request);
       throw error;
     }
   }
@@ -61,8 +62,8 @@ export class AuthController {
   @UseGuards(SameOriginGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() request: AuthenticatedRequest, @Res({ passthrough: true }) response: Response) {
-    await this.auth.logout(request.cookies?.[REFRESH_COOKIE], auditSource(request, 'PUBLIC'));
-    this.clearCookie(response);
+    await this.auth.logout(request.cookies?.[this.cookieName(request)], auditSource(request, 'PUBLIC'));
+    this.clearCookie(response, request);
   }
 
   @Post('forgot-password')
@@ -91,14 +92,23 @@ export class AuthController {
     await this.accountTokens.acceptInvitation(body.token, body.password, auditSource(request, 'PUBLIC'));
   }
 
-  private respond(response: Response, session: IssuedSession): AccessTokenResponse {
-    response.cookie(REFRESH_COOKIE, session.refreshToken, refreshCookieOptions(this.secureCookies(), session.refreshMaxAgeMs));
+  private respond(response: Response, session: IssuedSession, request: AuthenticatedRequest): AccessTokenResponse {
+    const local = this.isLocal(request);
+    response.cookie(this.cookieName(request), session.refreshToken, refreshCookieOptions(this.secureCookies(), session.refreshMaxAgeMs, local));
     return { accessToken: session.accessToken, expiresIn: session.expiresIn };
   }
 
-  private clearCookie(response: Response) {
-    const { maxAge: _maxAge, ...options } = refreshCookieOptions(this.secureCookies(), 0);
-    response.clearCookie(REFRESH_COOKIE, options);
+  private clearCookie(response: Response, request: AuthenticatedRequest) {
+    const { maxAge: _maxAge, ...options } = refreshCookieOptions(this.secureCookies(), 0, this.isLocal(request));
+    response.clearCookie(this.cookieName(request), options);
+  }
+
+  private isLocal(request: AuthenticatedRequest) {
+    return isLocalDevOrigin(this.config, request.header('origin'));
+  }
+
+  private cookieName(request: AuthenticatedRequest) {
+    return this.isLocal(request) ? LOCAL_REFRESH_COOKIE : REFRESH_COOKIE;
   }
 
   private secureCookies() {
