@@ -61,13 +61,18 @@ export class DocumentsService {
 
   /** Clinic profile media (logo/photos): JPEG or PNG up to 5 MB, kept apart from verification documents. */
   async initMediaUpload(facilityId: string, input: { fileName: string; mimeType: string; sizeBytes: number }, uploadedById: string) {
+    return this.initImageUpload({ ownerType: 'FACILITY_MEDIA', ownerId: facilityId }, input, uploadedById);
+  }
+
+  /** A JPEG or PNG photo up to 5 MB (clinic media, proof of arrival). */
+  async initImageUpload(owner: DocumentOwner, input: { fileName: string; mimeType: string; sizeBytes: number }, uploadedById: string) {
     if (!ALLOWED_MEDIA_TYPES.includes(input.mimeType)) {
       throw AppError.unprocessable('VALIDATION_FAILED', 'Only JPG or PNG images are accepted.', { fields: { mimeType: ['image must be JPG or PNG'] } });
     }
     if (input.sizeBytes < 1 || input.sizeBytes > MAX_MEDIA_BYTES) {
       throw AppError.unprocessable('VALIDATION_FAILED', 'The image must be at most 5 MB.', { fields: { sizeBytes: ['image must be between 1 byte and 5 MB'] } });
     }
-    return this.createUpload({ ownerType: 'FACILITY_MEDIA', ownerId: facilityId }, input, uploadedById, null);
+    return this.createUpload(owner, input, uploadedById, null);
   }
 
   /** Deletes an owned document record inside the caller's transaction; returns the storage key to remove after commit. */

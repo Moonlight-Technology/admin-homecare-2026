@@ -4,6 +4,25 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsLatit
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { FULFILLMENT_MODES, type FulfillmentModeName } from '../../catalog/dto/offering.dto';
 
+// ─── Homecare visit (partner app) ────────────────────────────────────────────
+
+export class ArrivalUploadInitDto {
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(200) fileName: string;
+  @ApiProperty({ enum: ['image/jpeg', 'image/png'] }) @IsString() @MaxLength(100) mimeType: string;
+  @ApiProperty({ description: 'At most 5 MB.' }) @Type(() => Number) @IsInt() sizeBytes: number;
+}
+
+export class ArriveDto {
+  @ApiProperty({ description: 'documentId from arrival/upload-init, after the photo was PUT.' }) @IsUUID() documentId: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsLatitude() latitude?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsLongitude() longitude?: number;
+}
+
+export class VisitLocationDto {
+  @ApiProperty() @Type(() => Number) @IsLatitude() latitude: number;
+  @ApiProperty() @Type(() => Number) @IsLongitude() longitude: number;
+}
+
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const optional = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
 const PHONE = /^\+?[0-9][0-9\s-]{6,19}$/;

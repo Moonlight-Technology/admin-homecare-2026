@@ -73,6 +73,15 @@ enum DocumentOwnerType {
   PRACTITIONER
   /// Clinic profile photos/logo; kept apart from verification documents (ownerId = facility id).
   FACILITY_MEDIA
+  /// Proof-of-arrival photo of a homecare visit (ownerId = order id).
+  ORDER_VISIT
+}
+
+/// Where a homecare visit is, inside IN_PROGRESS: not left yet, travelling, at the patient.
+enum VisitStage {
+  NONE
+  EN_ROUTE
+  ARRIVED
 }
 
 enum FacilityMediaKind {
@@ -853,6 +862,16 @@ model Order {
   paymentStatus    PaymentStatus    @default(NOT_CONFIGURED)
   assignmentStatus AssignmentStatus @default(UNASSIGNED)
   rejectionReason  String?
+  /// Homecare travel progress (partner app). Last location is a live position only, not a track history.
+  visitStage             VisitStage @default(NONE)
+  departedAt             DateTime?  @db.Timestamptz(3)
+  arrivedAt              DateTime?  @db.Timestamptz(3)
+  arrivalPhotoDocumentId String?    @db.Uuid
+  arrivalLatitude        Decimal?   @db.Decimal(9, 6)
+  arrivalLongitude       Decimal?   @db.Decimal(9, 6)
+  lastLatitude           Decimal?   @db.Decimal(9, 6)
+  lastLongitude          Decimal?   @db.Decimal(9, 6)
+  lastLocationAt         DateTime?  @db.Timestamptz(3)
   idempotencyKey   String?          @unique
   /// Optimistic concurrency for state transitions (spec §8).
   version          Int              @default(0)
