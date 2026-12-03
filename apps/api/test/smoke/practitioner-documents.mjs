@@ -101,7 +101,7 @@ try {
     STORAGE_DRIVER: 'local', STORAGE_DIR: directory, BOOKINGS_API_KEY: '',
     INVITATION_URL: `${origin}/accept-invitation`, PASSWORD_RESET_URL: `${origin}/reset-password`,
     SEED_SUPER_ADMIN_EMAIL: '', SEED_SUPER_ADMIN_PASSWORD: '',
-    NOTIFICATIONS_ENABLED: 'false', NOTIFICATIONS_EMAIL_ENABLED: 'false', NOTIFICATIONS_SMS_ENABLED: 'false', NOTIFICATIONS_MODE: 'dry-run',
+    OTP_DEV_ECHO: 'true', NOTIFICATIONS_ENABLED: 'false', NOTIFICATIONS_EMAIL_ENABLED: 'false', NOTIFICATIONS_SMS_ENABLED: 'false', NOTIFICATIONS_MODE: 'dry-run',
     // Test policy only; never inherit or edit the operational expiry setting.
     ORDER_APPROVAL_EXPIRY_MODE: process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? 'after_creation' : 'off',
     ORDER_APPROVAL_EXPIRY_MINUTES: process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? '60' : '0',
@@ -176,7 +176,12 @@ try {
     const { facilityMedia } = await import('./facility-media.mjs');
     await facilityMedia({ database, a, b, admin, reader, expect, call, check });
   }
-  if (process.env.SMOKE_ONLY_FACILITY_MEDIA !== '1' && process.env.SMOKE_ONLY_ORDER_CANCELLATION !== '1' && process.env.SMOKE_ONLY_ORDER_NO_SHOW !== '1' && process.env.SMOKE_ONLY_ORDER_RESCHEDULE !== '1') {
+  if (process.env.SMOKE_ONLY_PARTNER === '1' || process.env.SMOKE_INCLUDE_PARTNER === '1') {
+    stage = 'HTTP partner API checks';
+    const { partnerApi } = await import('./partner-api.mjs');
+    await partnerApi({ database, a, b, admin, password, facilityTypeId: facilityType.id, capabilityId: capability.id, expect, call, check });
+  }
+  if (process.env.SMOKE_ONLY_PARTNER !== '1' && process.env.SMOKE_ONLY_FACILITY_MEDIA !== '1' && process.env.SMOKE_ONLY_ORDER_CANCELLATION !== '1' && process.env.SMOKE_ONLY_ORDER_NO_SHOW !== '1' && process.env.SMOKE_ONLY_ORDER_RESCHEDULE !== '1') {
   const state = await expect('GET', `${path}/documents`, a.token, undefined, 200, 'creator clinic reads document metadata');
   check('STR and SIP are masked and editable', state.credentials.length === 2 && state.editable && !JSON.stringify(state).includes(registration.credentials[0].number));
   const str = state.credentials.find((credential) => credential.credentialType === 'STR').id;
@@ -297,6 +302,7 @@ try {
 } catch (error) {
   // Avoid printing SDK/database errors which can include endpoint/connection details.
   console.error(`FAIL during ${stage}: ${error instanceof assert.AssertionError ? error.message : error?.code || 'execution error (sensitive details suppressed)'}`);
+  if (error instanceof TypeError || error instanceof ReferenceError || error instanceof SyntaxError) console.error(`SCRIPT ERROR ${error.message} @ ${String(error.stack).split(/\r?\n/)[1]?.trim()}`);
   console.error(`SAFE DIAGNOSTICS ${safeDiagnostics(apiDiagnostics, error)}`);
   process.exitCode = 1;
 } finally {

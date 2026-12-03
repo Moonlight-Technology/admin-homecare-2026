@@ -35,7 +35,9 @@ Progres:
 - 2026-12-04: Fase 4 tanpa keputusan selesai:
   - NestJS: `Order.visitStage` (`NONE → EN_ROUTE → ARRIVED`), `POST partner/orders/:id/depart`, `…/arrival/upload-init` + `…/arrive` (foto bukti wajib, koordinat opsional), `…/location` (posisi terakhir saja, rate limited). `GET clinic/orders` kini mengembalikan `visitStage` dan menerima filter `visitStage` serta `statusIn`.
   - Flutter: daftar konfirmasi/dikonfirmasi/proses/dalam perjalanan/selesai/dibatalkan, approve/tolak, detail, berangkat, foto tiba, dan GPS memakai NestJS. Nomor invoice di app = kode order NestJS.
-  - Belum: O6 hasil pemeriksaan (menunggu **D4**, app menampilkan pesan), dialog alasan tolak (sementara alasan default), aturan assign (**D8**, sekarang wajib seperti `start`), keuangan Fase 5.
+  - Belum: O6 hasil pemeriksaan (menunggu **D4**, app menampilkan pesan), aturan assign (**D8**, sekarang wajib seperti `start`), keuangan Fase 5.
+- 2026-12-03: Fase 1–4 sudah diuji ke PostgreSQL nyata lewat `SMOKE_ONLY_PARTNER=1` (96 cek, schema acak, lihat `apps/api/test/smoke/README.md`). Tidak ada bug backend; belum tercakup: wallet/review (belum ada), MinIO nyata, dan SMS.
+- 2026-12-03: Flutter: dialog alasan tolak/batal order (minimal 5 karakter, dikirim sebagai `reason` ke `clinic/orders/{id}/reject`) selesai, dengan widget test.
 
 Sumber yang dibaca:
 - App Flutter `nakes-faskes`: `lib/config/data/network/canonical_path.dart`, `lib/config/repositories/*`, `lib/config/models/*`
