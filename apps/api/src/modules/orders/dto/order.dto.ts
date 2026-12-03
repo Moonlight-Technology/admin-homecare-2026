@@ -6,6 +6,8 @@ import { FULFILLMENT_MODES, type FulfillmentModeName } from '../../catalog/dto/o
 
 // ─── Homecare visit (partner app) ────────────────────────────────────────────
 
+export const VISIT_STAGES = ['NONE', 'EN_ROUTE', 'ARRIVED'] as const;
+
 export class ArrivalUploadInitDto {
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(200) fileName: string;
   @ApiProperty({ enum: ['image/jpeg', 'image/png'] }) @IsString() @MaxLength(100) mimeType: string;
@@ -71,6 +73,10 @@ export const ASSIGNMENT_STATUSES = ['UNASSIGNED', 'PARTIALLY_ASSIGNED', 'ASSIGNE
 
 export class OrderQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: ORDER_STATUSES }) @IsOptional() @IsIn(ORDER_STATUSES) status?: (typeof ORDER_STATUSES)[number];
+  @ApiPropertyOptional({ description: 'Several statuses, comma-separated (e.g. REJECTED,CANCELLED,EXPIRED,NO_SHOW). Ignored when status is set.', example: 'REJECTED,CANCELLED' })
+  @IsOptional() @Transform(({ value }) => (typeof value === 'string' ? value.split(',').map((part) => part.trim()).filter(Boolean) : value)) @IsArray() @IsIn(ORDER_STATUSES, { each: true })
+  statusIn?: (typeof ORDER_STATUSES)[number][];
+  @ApiPropertyOptional({ enum: VISIT_STAGES, description: 'Homecare travel stage (partner app).' }) @IsOptional() @IsIn(VISIT_STAGES) visitStage?: (typeof VISIT_STAGES)[number];
   @ApiPropertyOptional({ enum: FULFILLMENT_MODES }) @IsOptional() @IsIn(FULFILLMENT_MODES) mode?: FulfillmentModeName;
   @ApiPropertyOptional({ enum: ASSIGNMENT_STATUSES }) @IsOptional() @IsIn(ASSIGNMENT_STATUSES) assignmentStatus?: (typeof ASSIGNMENT_STATUSES)[number];
   @ApiPropertyOptional({ description: 'First local visit date (YYYY-MM-DD).' }) @IsOptional() @Matches(DATE, { message: 'from must be YYYY-MM-DD' }) from?: string;

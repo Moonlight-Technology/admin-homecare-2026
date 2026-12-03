@@ -31,6 +31,11 @@ Progres:
   | `POST services` tipe `consultation` | — | Menunggu D5 (telekonsultasi). Sampai diputuskan, sembunyikan pilihan Konsultasi di mode faskes. |
 
   Mode nakes mandiri (`partner/offerings` untuk practitioner) tetap di Fase 6, menunggu D1.
+- 2026-12-03: Flutter `nakes-faskes` (branch `feat/nest-backend-migration`) memakai NestJS di balik flag `--dart-define-from-file=env/dev-nest.json`. Repository menerjemahkan JSON NestJS ke model Laravel lama (`nest_adapter.dart`), jadi bloc dan UI tidak berubah. Sudah pindah: login, profil, buka/tutup, logo/galeri, layanan + durasi, tenaga medis (daftar + tambah dengan jenis nakes dan STR), registrasi faskes (akun + PIC → dokumen → submit verifikasi). Capability klinik diisi default `RAWAT_JALAN` karena app belum punya pilihannya.
+- 2026-12-04: Fase 4 tanpa keputusan selesai:
+  - NestJS: `Order.visitStage` (`NONE → EN_ROUTE → ARRIVED`), `POST partner/orders/:id/depart`, `…/arrival/upload-init` + `…/arrive` (foto bukti wajib, koordinat opsional), `…/location` (posisi terakhir saja, rate limited). `GET clinic/orders` kini mengembalikan `visitStage` dan menerima filter `visitStage` serta `statusIn`.
+  - Flutter: daftar konfirmasi/dikonfirmasi/proses/dalam perjalanan/selesai/dibatalkan, approve/tolak, detail, berangkat, foto tiba, dan GPS memakai NestJS. Nomor invoice di app = kode order NestJS.
+  - Belum: O6 hasil pemeriksaan (menunggu **D4**, app menampilkan pesan), dialog alasan tolak (sementara alasan default), aturan assign (**D8**, sekarang wajib seperti `start`), keuangan Fase 5.
 
 Sumber yang dibaca:
 - App Flutter `nakes-faskes`: `lib/config/data/network/canonical_path.dart`, `lib/config/repositories/*`, `lib/config/models/*`

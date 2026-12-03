@@ -61,7 +61,8 @@ export class OrdersService {
     const timezone = 'Asia/Jakarta';
     const where: Prisma.OrderWhereInput = {
       ...(facilityId ? { facilityId } : query.facilityId ? { facilityId: query.facilityId } : {}),
-      ...(query.status ? { status: query.status } : {}),
+      ...(query.status ? { status: query.status } : query.statusIn?.length ? { status: { in: query.statusIn } } : {}),
+      ...(query.visitStage ? { visitStage: query.visitStage } : {}),
       ...(query.mode ? { mode: query.mode } : {}),
       ...(query.assignmentStatus ? { assignmentStatus: query.assignmentStatus } : {}),
       ...(query.from || query.to ? { scheduledAt: { ...(query.from ? { gte: localToUtc(query.from, 0, timezone) } : {}), ...(query.to ? { lt: localToUtc(addDays(query.to, 1), 0, timezone) } : {}) } } : {}),
@@ -74,7 +75,7 @@ export class OrdersService {
         where,
         orderBy,
         ...skipTake(query),
-        select: { id: true, code: true, status: true, assignmentStatus: true, paymentStatus: true, mode: true, scheduledAt: true, timezone: true, grandTotal: true, currency: true, createdAt: true, patientSnapshot: true, facility: { select: { id: true, displayName: true } }, items: { select: { nameSnapshot: true, quantity: true, durationMinutes: true } } },
+        select: { id: true, code: true, status: true, visitStage: true, assignmentStatus: true, paymentStatus: true, mode: true, scheduledAt: true, timezone: true, grandTotal: true, currency: true, createdAt: true, patientSnapshot: true, facility: { select: { id: true, displayName: true } }, items: { select: { nameSnapshot: true, quantity: true, durationMinutes: true } } },
       }),
       this.prisma.order.count({ where }),
       this.prisma.order.groupBy({ by: ['status'], where: facilityId ? { facilityId } : query.facilityId ? { facilityId: query.facilityId } : {}, _count: { _all: true } }),
