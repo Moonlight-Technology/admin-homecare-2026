@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **163 operasi**. Path sudah menyertakan prefix API.
+Total: **175 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -331,4 +331,31 @@ Total: **163 operasi**. Path sudah menyertakan prefix API.
 | PUT | `/api/v1/partner/facility/responsible-person` | clinic:profile:update | ResponsiblePersonDto |
 | PUT | `/api/v1/partner/availability` | schedule:manage | PartnerAvailabilityDto |
 | POST | `/api/v1/partner/register/facility` | public | PartnerFacilityRegistrationDto |
+
+## Partner: Wallet
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/partner/wallet` | wallet:read | — |
+| GET | `/api/v1/partner/wallet/ledger` | wallet:read | — |
+| GET | `/api/v1/partner/withdrawals` | wallet:read | — |
+| POST | `/api/v1/partner/withdrawals` | wallet:withdraw | CreateWithdrawalDto |
+
+## Admin: Finance
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/finance/settings` | finance:read | — |
+| PUT | `/api/v1/admin/finance/settings` | finance:manage | FinanceSettingsDto |
+| GET | `/api/v1/admin/withdrawals` | finance:read | — |
+| POST | `/api/v1/admin/withdrawals/{id}/reveal` | finance:manage | — |
+| POST | `/api/v1/admin/withdrawals/{id}/approve` | finance:manage | ApproveWithdrawalDto |
+| POST | `/api/v1/admin/withdrawals/{id}/reject` | finance:manage | RejectWithdrawalDto |
+
+## Payments
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| POST | `/api/v1/bookings/{code}/payment` | Booking API key | — |
+| POST | `/api/v1/payments/midtrans/notification` | public | — |
 

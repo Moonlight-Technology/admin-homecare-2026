@@ -140,9 +140,34 @@ enum OrderStatus {
   NO_SHOW
 }
 
-/// Payment is out of scope; never fake PAID (spec §6).
+/// PAID is only ever set from a verified Midtrans notification, never by a client or admin (spec §6).
+/// NOT_CONFIGURED = no payment was started (legacy and unpaid test orders).
 enum PaymentStatus {
   NOT_CONFIGURED
+  UNPAID
+  PAID
+  FAILED
+}
+
+enum PaymentAttemptStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+}
+
+enum LedgerEntryType {
+  EARNING
+  COMMISSION
+  WITHDRAWAL_HOLD
+  WITHDRAWAL_RELEASE
+  ADJUSTMENT
+}
+
+enum WithdrawalStatus {
+  PENDING
+  PAID
+  REJECTED
 }
 
 enum AssignmentStatus {
@@ -178,17 +203,17 @@ enum AccountTokenPurpose {
 // ─── Identity & access ───────────────────────────────────────────────────────
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique
-  name         String
-  passwordHash String?
-  status       UserStatus @default(INVITED)
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  name            String
+  passwordHash    String?
+  status          UserStatus @default(INVITED)
   /// Normalised 628… number, only ever set by a successful OTP check (partner app).
   phone           String?
-  phoneVerifiedAt DateTime? @db.Timestamptz(3)
-  lastLoginAt  DateTime?  @db.Timestamptz(3)
-  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  phoneVerifiedAt DateTime?  @db.Timestamptz(3)
+  lastLoginAt     DateTime?  @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
 
   memberships         Membership[]
   refreshTokens       RefreshToken[]
@@ -470,55 +495,57 @@ model Provider {
   createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
 
-  facility     Facility?         @relation(fields: [facilityId], references: [id], onDelete: Restrict)
-  practitioner Practitioner?     @relation(fields: [practitionerId], references: [id], onDelete: Restrict)
-  offerings    ServiceOffering[]
-  orders       Order[]
+  facility      Facility?           @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  practitioner  Practitioner?       @relation(fields: [practitionerId], references: [id], onDelete: Restrict)
+  offerings     ServiceOffering[]
+  orders        Order[]
+  ledgerEntries LedgerEntry[]
+  withdrawals   WithdrawalRequest[]
 
   @@map("providers")
 }
 
 /// One physical clinic site in MVP (spec §1).
 model Facility {
-  id                 String             @id @default(uuid()) @db.Uuid
-  displayName        String
-  legalName          String
-  facilityTypeId     String             @db.Uuid
-  clinicClassId      String?            @db.Uuid
-  phone              String?
-  email              String?
-  addressLine        String
-  regionCode         String?
-  postalCode         String?
-  latitude           Decimal?           @db.Decimal(9, 6)
-  longitude          Decimal?           @db.Decimal(9, 6)
-  timezone           String             @default("Asia/Jakarta")
-  verificationStatus VerificationStatus @default(DRAFT)
-  operatingStatus    OperatingStatus    @default(INACTIVE)
-  verifiedAt         DateTime?          @db.Timestamptz(3)
+  id                         String             @id @default(uuid()) @db.Uuid
+  displayName                String
+  legalName                  String
+  facilityTypeId             String             @db.Uuid
+  clinicClassId              String?            @db.Uuid
+  phone                      String?
+  email                      String?
+  addressLine                String
+  regionCode                 String?
+  postalCode                 String?
+  latitude                   Decimal?           @db.Decimal(9, 6)
+  longitude                  Decimal?           @db.Decimal(9, 6)
+  timezone                   String             @default("Asia/Jakarta")
+  verificationStatus         VerificationStatus @default(DRAFT)
+  operatingStatus            OperatingStatus    @default(INACTIVE)
+  verifiedAt                 DateTime?          @db.Timestamptz(3)
   /// Reason for the latest activation/suspension, shown to the clinic.
-  statusReason       String?
+  statusReason               String?
   /// The clinic's own open/closed switch. Closed clinics stay listed but take no new bookings; existing orders go on.
-  acceptingBookings  Boolean            @default(true)
-  acceptingBookingsChangedAt DateTime?  @db.Timestamptz(3)
+  acceptingBookings          Boolean            @default(true)
+  acceptingBookingsChangedAt DateTime?          @db.Timestamptz(3)
   /// Self-registered by the owner, or created by a platform admin (spec §5.2).
-  registeredVia      String             @default("SELF")
-  createdById        String?            @db.Uuid
-  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  registeredVia              String             @default("SELF")
+  createdById                String?            @db.Uuid
+  createdAt                  DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime           @updatedAt @db.Timestamptz(3)
 
-  facilityType FacilityType              @relation(fields: [facilityTypeId], references: [id], onDelete: Restrict)
-  clinicClass  ClinicClass?              @relation(fields: [clinicClassId], references: [id], onDelete: Restrict)
-  capabilities FacilityCapability[]
-  provider     Provider?
-  memberships  Membership[]
-  applications FacilityApplication[]
-  affiliations PractitionerAffiliation[]
-  schedules    FacilitySchedule[]
-  slots        FacilitySlot[]
-  blocks       ScheduleBlock[]
-  orders       Order[]
-  media        FacilityMedia[]
+  facilityType      FacilityType               @relation(fields: [facilityTypeId], references: [id], onDelete: Restrict)
+  clinicClass       ClinicClass?               @relation(fields: [clinicClassId], references: [id], onDelete: Restrict)
+  capabilities      FacilityCapability[]
+  provider          Provider?
+  memberships       Membership[]
+  applications      FacilityApplication[]
+  affiliations      PractitionerAffiliation[]
+  schedules         FacilitySchedule[]
+  slots             FacilitySlot[]
+  blocks            ScheduleBlock[]
+  orders            Order[]
+  media             FacilityMedia[]
   responsiblePerson FacilityResponsiblePerson?
 
   @@index([verificationStatus])
@@ -590,17 +617,17 @@ model Document {
 /// documents (`ownerType = FACILITY_MEDIA`) served through signed links. At most one LOGO per facility is enforced
 /// by a partial unique index in the migration SQL.
 model FacilityMedia {
-  id          String            @id @default(uuid()) @db.Uuid
-  facilityId  String            @db.Uuid
-  documentId  String            @unique @db.Uuid
+  id          String                 @id @default(uuid()) @db.Uuid
+  facilityId  String                 @db.Uuid
+  documentId  String                 @unique @db.Uuid
   kind        FacilityMediaKind
   /// PHOTO only; null for the logo and for photos uploaded before categories existed.
   category    FacilityMediaCategory?
   caption     String?
-  sortOrder   Int               @default(0)
-  createdById String?           @db.Uuid
-  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+  sortOrder   Int                    @default(0)
+  createdById String?                @db.Uuid
+  createdAt   DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @db.Timestamptz(3)
 
   facility Facility @relation(fields: [facilityId], references: [id], onDelete: Restrict)
   document Document @relation(fields: [documentId], references: [id], onDelete: Restrict)
@@ -650,24 +677,24 @@ model VerificationReview {
 // ─── Practitioners ───────────────────────────────────────────────────────────
 
 model Practitioner {
-  id                 String             @id @default(uuid()) @db.Uuid
-  userId             String?            @unique @db.Uuid
-  fullName           String
-  practitionerTypeId String             @db.Uuid
-  phone              String?
-  email              String?
-  verificationStatus VerificationStatus @default(DRAFT)
-  operatingStatus    OperatingStatus    @default(INACTIVE)
-  verifiedAt         DateTime?          @db.Timestamptz(3)
+  id                  String             @id @default(uuid()) @db.Uuid
+  userId              String?            @unique @db.Uuid
+  fullName            String
+  practitionerTypeId  String             @db.Uuid
+  phone               String?
+  email               String?
+  verificationStatus  VerificationStatus @default(DRAFT)
+  operatingStatus     OperatingStatus    @default(INACTIVE)
+  verifiedAt          DateTime?          @db.Timestamptz(3)
   /// Reason for the latest suspension, or the latest revision/rejection comment.
-  statusReason       String?
+  statusReason        String?
   /// Registered by a platform admin, or by a clinic proposing an affiliation (spec §5.4).
-  registeredVia      String             @default("ADMIN")
-  createdById        String?            @db.Uuid
+  registeredVia       String             @default("ADMIN")
+  createdById         String?            @db.Uuid
   /// Clinic that registered the practitioner, when registeredVia is CLINIC.
-  createdByFacilityId String?           @db.Uuid
-  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  createdByFacilityId String?            @db.Uuid
+  createdAt           DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @db.Timestamptz(3)
 
   user             User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
   practitionerType PractitionerType          @relation(fields: [practitionerTypeId], references: [id], onDelete: Restrict)
@@ -840,43 +867,43 @@ model ScheduleBlock {
 
 /// One provider, one patient, one visit, one mode (spec §1). Customer and patient records live in the customer app.
 model Order {
-  id               String           @id @default(uuid()) @db.Uuid
-  code             String           @unique
-  customerId       String           @db.Uuid
-  patientId        String           @db.Uuid
-  providerId       String           @db.Uuid
-  facilityId       String?          @db.Uuid
-  slotId           String?          @db.Uuid
-  mode             FulfillmentMode
-  scheduledAt      DateTime         @db.Timestamptz(3)
-  timezone         String           @default("Asia/Jakarta")
+  id                     String           @id @default(uuid()) @db.Uuid
+  code                   String           @unique
+  customerId             String           @db.Uuid
+  patientId              String           @db.Uuid
+  providerId             String           @db.Uuid
+  facilityId             String?          @db.Uuid
+  slotId                 String?          @db.Uuid
+  mode                   FulfillmentMode
+  scheduledAt            DateTime         @db.Timestamptz(3)
+  timezone               String           @default("Asia/Jakarta")
   /// Minimum patient booking data needed by the clinic; no clinical records.
-  patientSnapshot  Json
-  facilitySnapshot Json?
-  addressSnapshot  Json?
-  currency         String           @default("IDR")
-  itemSubtotal     Decimal          @db.Decimal(14, 2)
-  feeTotal         Decimal          @default(0) @db.Decimal(14, 2)
-  grandTotal       Decimal          @db.Decimal(14, 2)
-  status           OrderStatus      @default(PENDING_APPROVAL)
-  paymentStatus    PaymentStatus    @default(NOT_CONFIGURED)
-  assignmentStatus AssignmentStatus @default(UNASSIGNED)
-  rejectionReason  String?
+  patientSnapshot        Json
+  facilitySnapshot       Json?
+  addressSnapshot        Json?
+  currency               String           @default("IDR")
+  itemSubtotal           Decimal          @db.Decimal(14, 2)
+  feeTotal               Decimal          @default(0) @db.Decimal(14, 2)
+  grandTotal             Decimal          @db.Decimal(14, 2)
+  status                 OrderStatus      @default(PENDING_APPROVAL)
+  paymentStatus          PaymentStatus    @default(NOT_CONFIGURED)
+  assignmentStatus       AssignmentStatus @default(UNASSIGNED)
+  rejectionReason        String?
   /// Homecare travel progress (partner app). Last location is a live position only, not a track history.
-  visitStage             VisitStage @default(NONE)
-  departedAt             DateTime?  @db.Timestamptz(3)
-  arrivedAt              DateTime?  @db.Timestamptz(3)
-  arrivalPhotoDocumentId String?    @db.Uuid
-  arrivalLatitude        Decimal?   @db.Decimal(9, 6)
-  arrivalLongitude       Decimal?   @db.Decimal(9, 6)
-  lastLatitude           Decimal?   @db.Decimal(9, 6)
-  lastLongitude          Decimal?   @db.Decimal(9, 6)
-  lastLocationAt         DateTime?  @db.Timestamptz(3)
-  idempotencyKey   String?          @unique
+  visitStage             VisitStage       @default(NONE)
+  departedAt             DateTime?        @db.Timestamptz(3)
+  arrivedAt              DateTime?        @db.Timestamptz(3)
+  arrivalPhotoDocumentId String?          @db.Uuid
+  arrivalLatitude        Decimal?         @db.Decimal(9, 6)
+  arrivalLongitude       Decimal?         @db.Decimal(9, 6)
+  lastLatitude           Decimal?         @db.Decimal(9, 6)
+  lastLongitude          Decimal?         @db.Decimal(9, 6)
+  lastLocationAt         DateTime?        @db.Timestamptz(3)
+  idempotencyKey         String?          @unique
   /// Optimistic concurrency for state transitions (spec §8).
-  version          Int              @default(0)
-  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+  version                Int              @default(0)
+  createdAt              DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime         @updatedAt @db.Timestamptz(3)
 
   provider      Provider             @relation(fields: [providerId], references: [id], onDelete: Restrict)
   facility      Facility?            @relation(fields: [facilityId], references: [id], onDelete: Restrict)
@@ -884,6 +911,8 @@ model Order {
   items         OrderItem[]
   assignments   OrderAssignment[]
   statusHistory OrderStatusHistory[]
+  payments      Payment[]
+  ledgerEntries LedgerEntry[]
 
   @@index([providerId, status])
   @@index([facilityId, status])
@@ -998,21 +1027,21 @@ model AuditLog {
 
 /// Transactional outbox; the delivery channel is still open (spec §14).
 model NotificationOutbox {
-  id          String       @id @default(uuid()) @db.Uuid
-  eventType   String
-  entityType  String
-  entityId    String
-  recipient   String?
-  payload     Json
-  status      OutboxStatus @default(PENDING)
-  attempts    Int          @default(0)
-  lastError   String?
-  availableAt DateTime     @default(now()) @db.Timestamptz(3)
-  sentAt      DateTime?    @db.Timestamptz(3)
-  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
-  materializedAt DateTime? @db.Timestamptz(3)
-  skipReason String?
-  deliveries NotificationDelivery[]
+  id             String                 @id @default(uuid()) @db.Uuid
+  eventType      String
+  entityType     String
+  entityId       String
+  recipient      String?
+  payload        Json
+  status         OutboxStatus           @default(PENDING)
+  attempts       Int                    @default(0)
+  lastError      String?
+  availableAt    DateTime               @default(now()) @db.Timestamptz(3)
+  sentAt         DateTime?              @db.Timestamptz(3)
+  createdAt      DateTime               @default(now()) @db.Timestamptz(3)
+  materializedAt DateTime?              @db.Timestamptz(3)
+  skipReason     String?
+  deliveries     NotificationDelivery[]
 
   @@index([status, availableAt])
   @@map("notification_outbox")
@@ -1029,24 +1058,24 @@ enum NotificationDeliveryStatus {
 }
 
 model NotificationDelivery {
-  id String @id @default(uuid()) @db.Uuid
-  outboxId String @db.Uuid
-  channel String @default("EMAIL")
-  recipientKey String
+  id                 String                     @id @default(uuid()) @db.Uuid
+  outboxId           String                     @db.Uuid
+  channel            String                     @default("EMAIL")
+  recipientKey       String
   recipientEncrypted String?
-  templateVersion String @default("v1")
-  status NotificationDeliveryStatus @default(PENDING)
-  attempts Int @default(0)
-  availableAt DateTime @default(now()) @db.Timestamptz(3)
-  leaseToken String? @db.Uuid
-  leaseUntil DateTime? @db.Timestamptz(3)
-  submittedAt DateTime? @db.Timestamptz(3)
-  providerMessageId String?
-  acceptedAt DateTime? @db.Timestamptz(3)
-  lastErrorCode String?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  outbox NotificationOutbox @relation(fields: [outboxId], references: [id], onDelete: Restrict)
+  templateVersion    String                     @default("v1")
+  status             NotificationDeliveryStatus @default(PENDING)
+  attempts           Int                        @default(0)
+  availableAt        DateTime                   @default(now()) @db.Timestamptz(3)
+  leaseToken         String?                    @db.Uuid
+  leaseUntil         DateTime?                  @db.Timestamptz(3)
+  submittedAt        DateTime?                  @db.Timestamptz(3)
+  providerMessageId  String?
+  acceptedAt         DateTime?                  @db.Timestamptz(3)
+  lastErrorCode      String?
+  createdAt          DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                   @updatedAt @db.Timestamptz(3)
+  outbox             NotificationOutbox         @relation(fields: [outboxId], references: [id], onDelete: Restrict)
 
   @@unique([outboxId, channel, recipientKey])
   @@index([status, availableAt])
@@ -1055,19 +1084,106 @@ model NotificationDelivery {
 
 /// Shared quota reservations, channel circuit breaker, and worker health. Contains no message content.
 model NotificationControl {
-  key String @id
-  count Int @default(0)
+  key         String    @id
+  count       Int       @default(0)
   pausedUntil DateTime? @db.Timestamptz(3)
-  reason String?
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  reason      String?
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
   @@map("notification_controls")
 }
 
 /// Dry-run reports never consume or mark live events as sent.
 model NotificationSimulation {
-  outboxId String @id @db.Uuid
-  outcome String
+  outboxId       String   @id @db.Uuid
+  outcome        String
   recipientCount Int
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
   @@map("notification_simulations")
+}
+
+/// One Midtrans Snap attempt for an order. Amounts are fixed when the attempt starts; a notification whose gross
+/// amount differs is rejected. `raw` keeps the last verified notification for support, never card data.
+model Payment {
+  id             String               @id @default(uuid()) @db.Uuid
+  orderId        String               @db.Uuid
+  /// Unique `order_id` sent to Midtrans (a retry for the same order needs a new one).
+  gatewayOrderId String               @unique
+  amount         Decimal              @db.Decimal(14, 2)
+  status         PaymentAttemptStatus @default(PENDING)
+  snapToken      String?
+  redirectUrl    String?
+  paymentType    String?
+  transactionId  String?
+  paidAt         DateTime?            @db.Timestamptz(3)
+  raw            Json?
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, status])
+  @@map("payments")
+}
+
+/// Append-only money movements per provider (signed). Balance = sum of `amount`. EARNING/COMMISSION are unique per
+/// order so settling the same order twice is a no-op; the commission rate used is stored in `meta`.
+model LedgerEntry {
+  id           String          @id @default(uuid()) @db.Uuid
+  providerId   String          @db.Uuid
+  orderId      String?         @db.Uuid
+  withdrawalId String?         @db.Uuid
+  type         LedgerEntryType
+  amount       Decimal         @db.Decimal(14, 2)
+  currency     String          @default("IDR")
+  meta         Json?
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+
+  provider   Provider           @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  order      Order?             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  withdrawal WithdrawalRequest? @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, type])
+  @@unique([withdrawalId, type])
+  @@index([providerId, createdAt])
+  @@map("ledger_entries")
+}
+
+/// A partner asks to move wallet money to a bank account. Funds are held (ledger) from the request; a platform
+/// finance user pays it out manually and records the transfer reference, or rejects it and the hold is released.
+model WithdrawalRequest {
+  id                  String           @id @default(uuid()) @db.Uuid
+  providerId          String           @db.Uuid
+  amount              Decimal          @db.Decimal(14, 2)
+  status              WithdrawalStatus @default(PENDING)
+  bankName            String
+  accountHolder       String
+  /// Encrypted; only the masked form is ever returned.
+  accountNumberCipher String
+  accountNumberMasked String
+  requestedById       String           @db.Uuid
+  reviewedById        String?          @db.Uuid
+  reviewedAt          DateTime?        @db.Timestamptz(3)
+  transferReference   String?
+  rejectionReason     String?
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @db.Timestamptz(3)
+
+  provider Provider      @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  entries  LedgerEntry[]
+
+  @@index([providerId, createdAt])
+  @@index([status, createdAt])
+  @@map("withdrawal_requests")
+}
+
+/// Platform-wide tunables edited from master data (e.g. `finance`: commission percent, minimum withdrawal).
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("platform_settings")
 }

@@ -9,6 +9,7 @@ import { BookingKeyGuard } from './booking-key.guard';
 import { BookingsService, orderCode } from './bookings.service';
 import { canTransition, transitionItem, transitionOrder } from './order-state';
 import { assignmentStatusOf, maskName, maskPhone, OrdersService, visitMinutes } from './orders.service';
+import type { LedgerService } from '../finance/ledger.service';
 import type { OrderExpiryService } from './order-expiry.service';
 
 const source = { actorId: 'staff-1', scope: 'FACILITY' as const };
@@ -189,7 +190,7 @@ function ordersService(state: { order?: unknown; affiliation?: unknown; conflict
   const audit = { record: jest.fn() } as unknown as AuditService;
   const outbox = { enqueue: jest.fn() } as unknown as OutboxService;
   const expiry = { expire: jest.fn(async () => false) } as unknown as OrderExpiryService;
-  return { writes, prisma, availability, audit, outbox, expiry, orders: new OrdersService(prisma as unknown as PrismaService, availability, audit, outbox, expiry) };
+  return { writes, prisma, availability, audit, outbox, expiry, orders: new OrdersService(prisma as unknown as PrismaService, availability, audit, outbox, expiry, { settleOrder: jest.fn(async () => false) } as unknown as LedgerService) };
 }
 
 describe('rescheduling confirmed orders', () => {

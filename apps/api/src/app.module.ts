@@ -13,6 +13,7 @@ import { AvailabilityModule } from './modules/availability/availability.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FacilitiesModule } from './modules/facilities/facilities.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { MasterDataModule } from './modules/master-data/master-data.module';
 import { HealthController } from './modules/health/health.controller';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -38,6 +39,7 @@ import { UsersModule } from './modules/users-access/users.module';
     AvailabilityModule,
     OrdersModule,
     PartnerModule,
+    FinanceModule,
   ],
   controllers: [HealthController],
   providers: [

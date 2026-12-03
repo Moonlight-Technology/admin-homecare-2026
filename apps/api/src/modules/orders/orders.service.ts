@@ -6,6 +6,7 @@ import { PrismaService, type Db } from '../../prisma/prisma.service';
 import { AuditService, type AuditSource } from '../audit/audit.service';
 import { AvailabilityService } from '../availability/availability.service';
 import { addDays, localDate, localToUtc } from '../availability/slot-math';
+import { LedgerService } from '../finance/ledger.service';
 import { OutboxService } from '../notifications/outbox.service';
 import type { AdminOrderQueryDto, AssignPractitionerDto, CancelOrderDto, ItemStatusDto, NoShowOrderDto, OrderQueryDto, RejectOrderDto, RescheduleOrderDto } from './dto/order.dto';
 import { TERMINAL_ITEM, transitionItem, transitionOrder } from './order-state';
@@ -53,6 +54,7 @@ export class OrdersService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly expiry: OrderExpiryService,
+    private readonly ledger: LedgerService,
   ) {}
 
   // ─── Reads ─────────────────────────────────────────────────────────────────
@@ -336,6 +338,8 @@ export class OrdersService {
       await transitionOrder(tx, order, 'COMPLETED', source.actorId, null);
       await this.audit.record(source, { event: 'ORDER_COMPLETED', entityType: 'Order', entityId: id, facilityId, before: { status: order.status }, after: { status: 'COMPLETED' } }, tx);
       await this.statusEvent(tx, order, 'COMPLETED', null);
+      // Pays out the earning when the order was already paid; a later payment settles it from the webhook instead.
+      await this.ledger.settleOrder(tx, id);
     });
     return this.detail(facilityId, id);
   }

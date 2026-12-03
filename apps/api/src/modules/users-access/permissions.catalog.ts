@@ -19,6 +19,8 @@ export const PLATFORM_PERMISSIONS = {
   platformUserRead: 'platform-user:read',
   platformUserManage: 'platform-user:manage',
   auditRead: 'audit:read',
+  financeRead: 'finance:read',
+  financeManage: 'finance:manage',
 } as const;
 
 export const FACILITY_PERMISSIONS = {
@@ -41,6 +43,8 @@ export const FACILITY_PERMISSIONS = {
   orderProgress: 'order:progress',
   staffRead: 'staff:read',
   staffManage: 'staff:manage',
+  walletRead: 'wallet:read',
+  walletWithdraw: 'wallet:withdraw',
 } as const;
 
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[keyof typeof PLATFORM_PERMISSIONS];
@@ -63,7 +67,7 @@ export const SYSTEM_ROLES = [
     name: 'Platform operator',
     scope: 'PLATFORM',
     // Reviews and oversight, but no master data writes, user management, or order overrides.
-    permissions: platform.filter((code) => !['master:write', 'platform-user:manage', 'order:override'].includes(code)),
+    permissions: platform.filter((code) => !['master:write', 'platform-user:manage', 'order:override', 'finance:manage'].includes(code)),
   },
   {
     code: 'CLINIC_OWNER_ADMIN',

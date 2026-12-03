@@ -122,6 +122,15 @@ reordering, the photo limit under concurrent completions, removal, the read-only
 Storage is temporary local files, not MinIO. Browser regression: `node preview/flow-facility-media.mjs` from
 `apps/admin-web` against a built/running web app.
 
+### Payments, wallet and withdrawals (focused real PostgreSQL + HTTP)
+
+Set `$env:SMOKE_ONLY_FINANCE = '1'` (or `SMOKE_INCLUDE_FINANCE`) with `SMOKE_ALLOW_ISOLATED_SCHEMA=1`. The disposable API gets a
+generated `MIDTRANS_SERVER_KEY`, and the test signs Midtrans notifications with it; Midtrans itself is never called, so Snap token
+creation (`POST /bookings/:code/payment`) is not covered here. It checks signature/amount verification, replays and late notices,
+completed-then-paid, paid-then-completed and complete-vs-webhook races (exactly one earning), failed payments, the commission
+snapshot per entry, wallet access (owner only), withdrawal rules (minimum, balance, one pending), concurrent requests and
+approve-vs-reject races, masked/encrypted bank accounts with an audited reveal, and that the wallet equals the ledger sum.
+
 ### Partner mobile API (focused real PostgreSQL + HTTP)
 
 Set `$env:SMOKE_ONLY_PARTNER = '1'` (or `SMOKE_INCLUDE_PARTNER` to add it to a full run), with
