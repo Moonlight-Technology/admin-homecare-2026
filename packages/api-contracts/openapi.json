@@ -1056,6 +1056,625 @@
         "summary": "accept Invitation — Auth"
       }
     },
+    "/api/v1/partner/auth/login": {
+      "post": {
+        "description": "Only accounts with an active clinic membership or a practitioner profile. Returns 403 FORBIDDEN for other valid accounts.",
+        "operationId": "PartnerAuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign in to the partner app",
+        "tags": [
+          "Partner auth"
+        ],
+        "x-access": {
+          "kind": "public"
+        }
+      }
+    },
+    "/api/v1/partner/auth/refresh": {
+      "post": {
+        "description": "Single use: the old refresh token stops working. Replaying a used token signs the device out (401). Clients must send one refresh at a time and queue other requests behind it.",
+        "operationId": "PartnerAuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerRefreshDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Refresh the partner session",
+        "tags": [
+          "Partner auth"
+        ],
+        "x-access": {
+          "kind": "public"
+        }
+      }
+    },
+    "/api/v1/partner/auth/otp/send": {
+      "post": {
+        "description": "Signed-in partners only. Supersedes earlier codes. 429 OTP_RESEND_TOO_SOON (60 s) or OTP_LIMIT_REACHED (5 per hour) carry details.resendAvailableAt. The code is only sent by SMS; SMS delivery is off until the GoSMS contract is confirmed.",
+        "operationId": "PartnerAuthController_sendOtp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendOtpDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send an SMS code to verify a phone number",
+        "tags": [
+          "Partner auth"
+        ],
+        "x-access": {
+          "kind": "authenticated"
+        }
+      }
+    },
+    "/api/v1/partner/auth/otp/verify": {
+      "post": {
+        "description": "A correct code marks the number as the account’s verified phone. Wrong codes answer 422 OTP_INVALID with details.remainingAttempts; after 5 the code is dead (OTP_TOO_MANY_ATTEMPTS).",
+        "operationId": "PartnerAuthController_verifyOtp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyOtpDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check an SMS code",
+        "tags": [
+          "Partner auth"
+        ],
+        "x-access": {
+          "kind": "authenticated"
+        }
+      }
+    },
+    "/api/v1/partner/auth/logout": {
+      "post": {
+        "description": "Revokes the session on this device. Always 204, even for an unknown token.",
+        "operationId": "PartnerAuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerRefreshDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success. No response body."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sign out of the partner app",
+        "tags": [
+          "Partner auth"
+        ],
+        "x-access": {
+          "kind": "public"
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "MeController_me",
@@ -7906,6 +8525,401 @@
         "summary": "register — Clinic registration"
       }
     },
+    "/api/v1/admin/facilities/{id}/responsible-person": {
+      "get": {
+        "description": "NIK and NIP are masked. null when not filled in yet.\n\nAkses platform: semua permission berikut wajib dimiliki: `facility:read`.",
+        "operationId": "AdminFacilitiesController_getResponsiblePerson",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "View the clinic responsible person",
+        "tags": [
+          "Admin: Facilities"
+        ],
+        "x-access": {
+          "kind": "platform",
+          "permissions": [
+            "facility:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "The platform can change it at any verification status.\n\nAkses platform: semua permission berikut wajib dimiliki: `facility:update`.",
+        "operationId": "AdminFacilitiesController_setResponsiblePerson",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResponsiblePersonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the clinic responsible person",
+        "tags": [
+          "Admin: Facilities"
+        ],
+        "x-access": {
+          "kind": "platform",
+          "permissions": [
+            "facility:update"
+          ]
+        }
+      }
+    },
+    "/api/v1/admin/facilities/{id}/responsible-person/reveal": {
+      "post": {
+        "description": "For checking against the ID card during review. Every reveal is audited.\n\nAkses platform: semua permission berikut wajib dimiliki: `facility:review`.",
+        "operationId": "AdminFacilitiesController_revealResponsiblePerson",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Show the full NIK/NIP",
+        "tags": [
+          "Admin: Facilities"
+        ],
+        "x-access": {
+          "kind": "platform",
+          "permissions": [
+            "facility:review"
+          ]
+        }
+      }
+    },
     "/api/v1/admin/facilities/{id}/media": {
       "get": {
         "operationId": "AdminFacilitiesController_listMedia",
@@ -11240,6 +12254,7 @@
     },
     "/api/v1/clinic/profile/media/{id}": {
       "patch": {
+        "description": "Omitted fields keep their value; null clears them.\n\nAkses facility: semua permission berikut wajib dimiliki: `clinic:profile:update`.",
         "operationId": "ClinicFacilityController_mediaUpdate",
         "parameters": [
           {
@@ -11373,7 +12388,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change a logo/photo caption",
+        "summary": "Change a logo/photo caption or a photo category",
         "tags": [
           "Clinic: Profile & verification"
         ],
@@ -11382,8 +12397,7 @@
           "permissions": [
             "clinic:profile:update"
           ]
-        },
-        "description": "Akses facility: semua permission berikut wajib dimiliki: `clinic:profile:update`."
+        }
       },
       "delete": {
         "operationId": "ClinicFacilityController_mediaRemove",
@@ -20684,6 +21698,897 @@
         "summary": "detail — Admin: Orders",
         "description": "Akses platform: semua permission berikut wajib dimiliki: `order:read-all`."
       }
+    },
+    "/api/v1/partner/me": {
+      "get": {
+        "description": "Clinic members get accountType FACILITY (the clinic picked by X-Facility-Id, else their first one); practitioners with their own account get PRACTITIONER. Use canAcceptOrders to tell \"signed in but not active yet\" apart from \"active\".",
+        "operationId": "PartnerMeController_me",
+        "parameters": [],
+        "responses": {
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is neither a clinic member nor a practitioner."
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Current partner account",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "authenticated"
+        }
+      }
+    },
+    "/api/v1/partner/facility/profile": {
+      "get": {
+        "description": "One call for the profile screen: clinic details, open/closed switch, logo and gallery (signed links), and the responsible person (masked). Upload or change media through /clinic/profile/media/*.\n\nAkses facility: semua permission berikut wajib dimiliki: `clinic:profile:read`.",
+        "operationId": "PartnerFacilityController_profile",
+        "parameters": [
+          {
+            "name": "X-Facility-Id",
+            "in": "header",
+            "description": "Select a facility from the caller’s active memberships. When omitted, the earliest active facility membership is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clinic profile for the partner app",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "facility",
+          "permissions": [
+            "clinic:profile:read"
+          ]
+        }
+      },
+      "patch": {
+        "description": "Same rules as PATCH /clinic/profile: send only changed fields; locked while under review (409 FACILITY_LOCKED_FOR_REVIEW); the legal identity is locked after verification (422 VERIFIED_FIELDS_LOCKED). Returns the full partner profile.\n\nAkses facility: semua permission berikut wajib dimiliki: `clinic:profile:update`.",
+        "operationId": "PartnerFacilityController_updateProfile",
+        "parameters": [
+          {
+            "name": "X-Facility-Id",
+            "in": "header",
+            "description": "Select a facility from the caller’s active memberships. When omitted, the earliest active facility membership is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFacilityProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update the clinic profile",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "facility",
+          "permissions": [
+            "clinic:profile:update"
+          ]
+        }
+      }
+    },
+    "/api/v1/partner/facility/responsible-person": {
+      "get": {
+        "description": "NIK and NIP are masked. null when not filled in yet.\n\nAkses facility: semua permission berikut wajib dimiliki: `clinic:profile:read`.",
+        "operationId": "PartnerFacilityController_getResponsiblePerson",
+        "parameters": [
+          {
+            "name": "X-Facility-Id",
+            "in": "header",
+            "description": "Select a facility from the caller’s active memberships. When omitted, the earliest active facility membership is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The clinic responsible person (CEO / PIC)",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "facility",
+          "permissions": [
+            "clinic:profile:read"
+          ]
+        }
+      },
+      "put": {
+        "description": "Send the whole record including NIK each time. Locked while the clinic is under review (409 FACILITY_LOCKED_FOR_REVIEW) and after verification (422 VERIFIED_FIELDS_LOCKED).\n\nAkses facility: semua permission berikut wajib dimiliki: `clinic:profile:update`.",
+        "operationId": "PartnerFacilityController_setResponsiblePerson",
+        "parameters": [
+          {
+            "name": "X-Facility-Id",
+            "in": "header",
+            "description": "Select a facility from the caller’s active memberships. When omitted, the earliest active facility membership is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResponsiblePersonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the clinic responsible person",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "facility",
+          "permissions": [
+            "clinic:profile:update"
+          ]
+        }
+      }
+    },
+    "/api/v1/partner/availability": {
+      "put": {
+        "description": "Closed clinics stay in the public catalog with acceptingBookings=false, show no public slots, and reject new bookings. Orders already placed continue. Sending the current value changes nothing.\n\nAkses facility: semua permission berikut wajib dimiliki: `schedule:manage`.",
+        "operationId": "PartnerFacilityController_availability",
+        "parameters": [
+          {
+            "name": "X-Facility-Id",
+            "in": "header",
+            "description": "Select a facility from the caller’s active memberships. When omitted, the earliest active facility membership is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAvailabilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper."
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open or close the clinic for new bookings",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "facility",
+          "permissions": [
+            "schedule:manage"
+          ]
+        }
+      }
+    },
+    "/api/v1/partner/register/facility": {
+      "post": {
+        "description": "Creates the owner account, the clinic (DRAFT, not bookable), and its responsible person in one commit, and signs the app in. Next: verify the owner phone (/partner/auth/otp/*), upload the documents listed by GET /clinic/verification (/clinic/documents/upload-init → PUT → complete), then POST /clinic/verification/submit. The clinic becomes active when a reviewer approves it. 409 DUPLICATE when the email is taken.",
+        "operationId": "PartnerRegistrationController_facility",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerFacilityRegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success. Returns the endpoint result directly; no data/success wrapper.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerRegistrationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or invalid path parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permission, invalid facility scope, Origin, or signed document token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not visible in the current scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate record, conflicting state, capacity, or idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "DTO validation or domain validation failed. See details.fields when present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry after the rate-limit window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error; report the requestId to the operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE: temporary database connection/pool failure. Retry-After: 2 seconds; check state before retrying writes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Register a clinic from the partner app",
+        "tags": [
+          "Partner"
+        ],
+        "x-access": {
+          "kind": "public"
+        }
+      }
     }
   },
   "info": {
@@ -20793,6 +22698,104 @@
         "required": [
           "token",
           "password"
+        ]
+      },
+      "PartnerLoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "admin@nakes.local"
+          },
+          "password": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string",
+            "description": "Random id the app generates once per install; lets the user see and revoke sessions per device later."
+          },
+          "deviceName": {
+            "type": "string",
+            "example": "Samsung SM-A515F"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "PartnerSessionResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "Seconds until the access token expires."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque, single-use. Store it in secure storage and replace it with the one returned by every refresh."
+          },
+          "refreshExpiresIn": {
+            "type": "number",
+            "description": "Seconds until the refresh token expires if it is not used."
+          }
+        },
+        "required": [
+          "accessToken",
+          "expiresIn",
+          "refreshToken",
+          "refreshExpiresIn"
+        ]
+      },
+      "PartnerRefreshDto": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
+      },
+      "SendOtpDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "081234567890",
+            "description": "Indonesian mobile number: 08…, 628… or +628…"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "PHONE_VERIFICATION"
+            ]
+          }
+        },
+        "required": [
+          "phone",
+          "purpose"
+        ]
+      },
+      "VerifyOtpDto": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "description": "challengeId from the send response."
+          },
+          "code": {
+            "type": "string",
+            "example": "123456"
+          }
+        },
+        "required": [
+          "challengeId",
+          "code"
         ]
       },
       "InvitePlatformUserDto": {
@@ -21253,6 +23256,55 @@
           "facility"
         ]
       },
+      "ResponsiblePersonDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "example": "Dr. Budi Santoso"
+          },
+          "nik": {
+            "type": "string",
+            "description": "16-digit NIK from the ID card. Stored encrypted; responses only show the last 4 digits.",
+            "example": "3273010101800001"
+          },
+          "nip": {
+            "type": "object",
+            "nullable": true,
+            "description": "18-digit NIP for civil servants. Stored encrypted."
+          },
+          "phone": {
+            "type": "object",
+            "nullable": true
+          },
+          "address": {
+            "type": "object",
+            "nullable": true
+          },
+          "birthDate": {
+            "type": "object",
+            "nullable": true,
+            "example": "1980-01-01"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE"
+            ],
+            "nullable": true
+          },
+          "lastEducation": {
+            "type": "object",
+            "nullable": true,
+            "example": "S2"
+          }
+        },
+        "required": [
+          "fullName",
+          "nik"
+        ]
+      },
       "OwnerAccountDto": {
         "type": "object",
         "properties": {
@@ -21452,6 +23504,17 @@
             "type": "object",
             "nullable": true,
             "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "MAIN_BUILDING",
+              "LOBBY",
+              "PRACTICE_ROOM",
+              "FEATURED"
+            ],
+            "nullable": true,
+            "description": "Gallery section; photos only."
           }
         },
         "required": [
@@ -21481,11 +23544,19 @@
             "type": "object",
             "nullable": true,
             "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "MAIN_BUILDING",
+              "LOBBY",
+              "PRACTICE_ROOM",
+              "FEATURED"
+            ],
+            "nullable": true,
+            "description": "Gallery section; photos only."
           }
-        },
-        "required": [
-          "caption"
-        ]
+        }
       },
       "CredentialInputDto": {
         "type": "object",
@@ -22161,6 +24232,78 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "PartnerAvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "acceptingBookings": {
+            "type": "boolean",
+            "description": "false closes the clinic for new bookings; existing orders are not affected."
+          }
+        },
+        "required": [
+          "acceptingBookings"
+        ]
+      },
+      "PartnerFacilityRegistrationDto": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "description": "The sign-in account. Its phone is verified separately by SMS code.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationOwnerDto"
+              }
+            ]
+          },
+          "facility": {
+            "$ref": "#/components/schemas/FacilityProfileDto"
+          },
+          "responsiblePerson": {
+            "$ref": "#/components/schemas/ResponsiblePersonDto"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "facility",
+          "responsiblePerson"
+        ]
+      },
+      "PartnerRegistrationResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "Seconds until the access token expires."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque, single-use. Store it in secure storage and replace it with the one returned by every refresh."
+          },
+          "refreshExpiresIn": {
+            "type": "number",
+            "description": "Seconds until the refresh token expires if it is not used."
+          },
+          "facilityId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken",
+          "expiresIn",
+          "refreshToken",
+          "refreshExpiresIn",
+          "facilityId"
         ]
       },
       "ErrorEnvelope": {

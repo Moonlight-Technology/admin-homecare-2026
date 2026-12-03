@@ -4,7 +4,7 @@ import type { AuditService } from '../audit/audit.service';
 import type { DocumentsService } from '../documents/documents.service';
 import { FacilityMediaService, MAX_FACILITY_PHOTOS } from './facility-media.service';
 
-type Media = { id: string; facilityId: string; documentId: string; kind: 'LOGO' | 'PHOTO'; caption: string | null; sortOrder: number; createdAt: Date };
+type Media = { id: string; facilityId: string; documentId: string; kind: 'LOGO' | 'PHOTO'; category?: string | null; caption: string | null; sortOrder: number; createdAt: Date };
 
 /** In-memory facility_media table; the transaction callback receives the same client (rollback is not simulated). */
 function setup(initial: Media[] = []) {
@@ -106,9 +106,31 @@ describe('FacilityMediaService', () => {
   it('answers 404 for media of another clinic and never touches it', async () => {
     const { service, rows, documents } = setup([photo(0, 'other')]);
     await expect(service.remove('f1', 'p0', source)).rejects.toMatchObject({ status: 404 });
-    await expect(service.updateCaption('f1', 'p0', 'x', source)).rejects.toMatchObject({ status: 404 });
+    await expect(service.updateDetails('f1', 'p0', { caption: 'x' }, source)).rejects.toMatchObject({ status: 404 });
     expect(rows.has('p0')).toBe(true);
     expect(documents.deleteOwned).not.toHaveBeenCalled();
+  });
+
+  it('files a photo under a gallery category', async () => {
+    const { service } = setup();
+    const created = await service.complete('f1', { documentId: 'new-doc', kind: 'PHOTO', category: 'LOBBY' }, source);
+    expect(created).toMatchObject({ kind: 'PHOTO', category: 'LOBBY' });
+  });
+
+  it('refuses a category on the logo', async () => {
+    const logo: Media = { id: 'l1', facilityId: 'f1', documentId: 'logo', kind: 'LOGO', caption: null, sortOrder: 0, createdAt: new Date() };
+    const { service, documents } = setup([logo]);
+    await expect(service.complete('f1', { documentId: 'new-doc', kind: 'LOGO', category: 'FEATURED' }, source)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(documents.completeUpload).not.toHaveBeenCalled();
+    await expect(service.updateDetails('f1', 'l1', { category: 'FEATURED' }, source)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('changes only the fields that are sent', async () => {
+    const { service, rows } = setup([{ ...photo(0), caption: 'Lobi' }]);
+    await service.updateDetails('f1', 'p0', { category: 'LOBBY' }, source);
+    expect(rows.get('p0')).toMatchObject({ caption: 'Lobi', category: 'LOBBY' });
+    await service.updateDetails('f1', 'p0', { caption: null }, source);
+    expect(rows.get('p0')).toMatchObject({ caption: null, category: 'LOBBY' });
   });
 
   it('removes a photo, its document and then its bytes', async () => {

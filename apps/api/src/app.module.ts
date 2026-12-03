@@ -16,6 +16,7 @@ import { FacilitiesModule } from './modules/facilities/facilities.module';
 import { MasterDataModule } from './modules/master-data/master-data.module';
 import { HealthController } from './modules/health/health.controller';
 import { OrdersModule } from './modules/orders/orders.module';
+import { PartnerModule } from './modules/partner/partner.module';
 import { PractitionersModule } from './modules/practitioners/practitioners.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './modules/users-access/users.module';
@@ -36,6 +37,7 @@ import { UsersModule } from './modules/users-access/users.module';
     CatalogModule,
     AvailabilityModule,
     OrdersModule,
+    PartnerModule,
   ],
   controllers: [HealthController],
   providers: [

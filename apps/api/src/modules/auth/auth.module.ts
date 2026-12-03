@@ -7,6 +7,8 @@ import { AccountTokensService } from './account-tokens.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { MeController } from './me.controller';
+import { OtpService } from './otp.service';
+import { PartnerAuthController } from './partner-auth.controller';
 import { PasswordService } from './password.service';
 
 @Global()
@@ -21,8 +23,8 @@ import { PasswordService } from './password.service';
       }),
     }),
   ],
-  controllers: [AuthController, MeController],
-  providers: [AuthService, PasswordService, AuthContextService, SameOriginGuard, AccountTokensService],
-  exports: [AuthContextService, PasswordService, AccountTokensService],
+  controllers: [AuthController, PartnerAuthController, MeController],
+  providers: [AuthService, PasswordService, AuthContextService, SameOriginGuard, AccountTokensService, OtpService],
+  exports: [AuthContextService, PasswordService, AccountTokensService, AuthService],
 })
 export class AuthModule {}

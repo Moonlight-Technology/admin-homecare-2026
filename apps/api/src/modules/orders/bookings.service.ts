@@ -36,7 +36,7 @@ export class BookingsService {
     if (existing) return this.replay(existing, dto);
 
     const facility = await this.prisma.facility.findFirst({
-      where: { id: dto.facilityId, verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE', provider: { status: 'ACTIVE' } },
+      where: { id: dto.facilityId, verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE', acceptingBookings: true, provider: { status: 'ACTIVE' } },
       select: { id: true, displayName: true, addressLine: true, phone: true, timezone: true, provider: { select: { id: true } } },
     });
     if (!facility?.provider) throw AppError.unprocessable('FACILITY_NOT_BOOKABLE', 'This clinic is not accepting bookings.', { fields: { facilityId: ['clinic not found or not active'] } });

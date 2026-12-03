@@ -28,6 +28,8 @@ const publicFacilitySelect = {
   latitude: true,
   longitude: true,
   timezone: true,
+  /** False while the clinic has switched itself to closed; it stays listed but takes no new bookings. */
+  acceptingBookings: true,
   facilityType: { select: { id: true, code: true, name: true } },
   clinicClass: { select: { id: true, code: true, name: true } },
   capabilities: { select: { capability: { select: { id: true, code: true, name: true } } } },

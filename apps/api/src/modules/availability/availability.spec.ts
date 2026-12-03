@@ -56,7 +56,7 @@ describe('slot math', () => {
 function service(state: { siblings?: unknown[]; facility?: unknown; offerings?: unknown[] } = {}) {
   const writes: Array<[string, unknown]> = [];
   const prisma: Record<string, unknown> = {
-    facility: { findUnique: jest.fn(async () => ({ timezone: JKT })), findFirst: jest.fn(async () => (state.facility === undefined ? { timezone: JKT } : state.facility)) },
+    facility: { findUnique: jest.fn(async () => ({ timezone: JKT })), findFirst: jest.fn(async () => (state.facility === undefined ? { timezone: JKT, acceptingBookings: true } : state.facility)) },
     facilitySchedule: {
       findMany: jest.fn(async (args: { where: { dayOfWeek?: number } }) => (args.where.dayOfWeek === undefined ? [window()] : state.siblings ?? [])),
       findFirst: jest.fn(async () => ({ ...window(), updatedAt: new Date() })),
@@ -140,7 +140,14 @@ describe('public slots', () => {
     const { availability } = service({ offerings: [{ id: 'o1', durationMinutes: 90 }, { id: 'o2', durationMinutes: 60 }] });
     const result = await availability.publicSlots('f1', { date: '2026-12-01', mode: 'HOMECARE', offeringIds: ['o1', 'o2'] }, now);
     expect(result.durationMinutes).toBe(150);
+    expect(result.acceptingBookings).toBe(true);
     expect(result.slots.map((slot) => slot.startsAt.toISOString())).toEqual(['2026-12-01T01:00:00.000Z', '2026-12-01T02:00:00.000Z']);
     expect(result.slots[0]!.endsAt.toISOString()).toBe('2026-12-01T03:30:00.000Z');
+  });
+
+  it('offers no times while the clinic has switched itself to closed', async () => {
+    const { availability } = service({ facility: { timezone: JKT, acceptingBookings: false } });
+    const result = await availability.publicSlots('f1', { date: '2026-12-01', mode: 'HOMECARE' }, now);
+    expect(result).toMatchObject({ acceptingBookings: false, slots: [] });
   });
 });

@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **144 operasi**. Path sudah menyertakan prefix API.
+Total: **159 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -27,6 +27,16 @@ Total: **144 operasi**. Path sudah menyertakan prefix API.
 | POST | `/api/v1/auth/reset-password` | public | ResetPasswordDto |
 | POST | `/api/v1/auth/accept-invitation` | public | AcceptInvitationDto |
 | GET | `/api/v1/me` | authenticated | — |
+
+## Partner auth
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| POST | `/api/v1/partner/auth/login` | public | PartnerLoginDto |
+| POST | `/api/v1/partner/auth/refresh` | public | PartnerRefreshDto |
+| POST | `/api/v1/partner/auth/otp/send` | authenticated | SendOtpDto |
+| POST | `/api/v1/partner/auth/otp/verify` | authenticated | VerifyOtpDto |
+| POST | `/api/v1/partner/auth/logout` | public | PartnerRefreshDto |
 
 ## Admin: Users
 
@@ -144,6 +154,9 @@ Total: **144 operasi**. Path sudah menyertakan prefix API.
 
 | Method | Endpoint | Akses / permission | Request body |
 |---|---|---|---|
+| GET | `/api/v1/admin/facilities/{id}/responsible-person` | facility:read | — |
+| PUT | `/api/v1/admin/facilities/{id}/responsible-person` | facility:update | ResponsiblePersonDto |
+| POST | `/api/v1/admin/facilities/{id}/responsible-person/reveal` | facility:review | — |
 | GET | `/api/v1/admin/facilities/{id}/media` | facility:read | — |
 | GET | `/api/v1/admin/facilities` | facility:read | — |
 | POST | `/api/v1/admin/facilities` | facility:create | AdminCreateFacilityDto |
@@ -302,4 +315,16 @@ Total: **144 operasi**. Path sudah menyertakan prefix API.
 |---|---|---|---|
 | GET | `/api/v1/admin/orders` | order:read-all | — |
 | GET | `/api/v1/admin/orders/{id}` | order:read-all | — |
+
+## Partner
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/partner/me` | authenticated | — |
+| GET | `/api/v1/partner/facility/profile` | clinic:profile:read | — |
+| PATCH | `/api/v1/partner/facility/profile` | clinic:profile:update | UpdateFacilityProfileDto |
+| GET | `/api/v1/partner/facility/responsible-person` | clinic:profile:read | — |
+| PUT | `/api/v1/partner/facility/responsible-person` | clinic:profile:update | ResponsiblePersonDto |
+| PUT | `/api/v1/partner/availability` | schedule:manage | PartnerAvailabilityDto |
+| POST | `/api/v1/partner/register/facility` | public | PartnerFacilityRegistrationDto |
 

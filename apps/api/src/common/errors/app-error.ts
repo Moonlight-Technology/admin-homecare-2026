@@ -31,4 +31,9 @@ export class AppError extends Error {
   static unprocessable(code: string, message: string, details?: unknown) {
     return new AppError(HttpStatus.UNPROCESSABLE_ENTITY, code, message, details);
   }
+
+  /** Business rate limits (e.g. resending an SMS code), with details telling the client when to retry. */
+  static tooManyRequests(code: string, message: string, details?: unknown) {
+    return new AppError(HttpStatus.TOO_MANY_REQUESTS, code, message, details);
+  }
 }

@@ -81,11 +81,19 @@ function services(state: Parameters<typeof prismaDouble>[0] = {}, documents: unk
 describe('clinic registration (AC-FAC-01)', () => {
   it('creates an active owner, an unverified inactive facility, its provider, and an owner membership', async () => {
     const { facilities, written } = services();
-    await expect(facilities.register({ owner: { name: 'Owner', email: 'owner@klinik.test', password: 'very-strong-password' }, facility: profile }, { actorId: null, scope: 'PUBLIC' })).resolves.toEqual({ facilityId: 'f1' });
+    await expect(facilities.register({ owner: { name: 'Owner', email: 'owner@klinik.test', password: 'very-strong-password' }, facility: profile }, { actorId: null, scope: 'PUBLIC' })).resolves.toEqual({ facilityId: 'f1', userId: 'owner-1' });
     expect(written('user.create')[0]).toMatchObject({ data: { status: 'ACTIVE', passwordHash: 'hashed' } });
     expect(written('facility.create')[0]).toMatchObject({ data: { verificationStatus: 'DRAFT', operatingStatus: 'INACTIVE', registeredVia: 'SELF' } });
     expect(written('provider.create')[0]).toMatchObject({ data: { type: 'FACILITY', facilityId: 'f1', status: 'INACTIVE' } });
     expect(written('membership.create')[0]).toMatchObject({ data: { scopeType: 'FACILITY', facilityId: 'f1', roleId: 'role-owner' } });
+  });
+
+  it('runs extra registration writes inside the same transaction, after the owner and clinic exist', async () => {
+    const { facilities, prisma } = services();
+    const hook = jest.fn(async () => undefined);
+    await facilities.register({ owner: { name: 'Owner', email: 'owner@klinik.test', password: 'very-strong-password' }, facility: profile }, { actorId: null, scope: 'PUBLIC' }, hook);
+    expect(hook).toHaveBeenCalledWith(prisma, { userId: 'owner-1', facilityId: 'f1' });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a registered email with the nested field name', async () => {
@@ -100,6 +108,26 @@ describe('clinic registration (AC-FAC-01)', () => {
     expect((written('user.create')[0] as { data: Record<string, unknown> }).data.passwordHash).toBeUndefined();
     expect(written('facility.create')[0]).toMatchObject({ data: { verificationStatus: 'DRAFT', registeredVia: 'ADMIN' } });
     expect(tokens.issueInvitation).toHaveBeenCalled();
+  });
+});
+
+describe('clinic open/closed switch (partner app)', () => {
+  it('closes the clinic, stamps the change, and audits it', async () => {
+    const { facilities, written, audit } = services({ facility: { acceptingBookings: true, acceptingBookingsChangedAt: null } });
+    await facilities.setAcceptingBookings('f1', false, source);
+    expect(written('facility.update')[0]).toMatchObject({ where: { id: 'f1' }, data: { acceptingBookings: false, acceptingBookingsChangedAt: expect.any(Date) } });
+    expect(audit.record).toHaveBeenCalledWith(source, expect.objectContaining({ event: 'FACILITY_BOOKINGS_CLOSED' }), expect.anything());
+  });
+
+  it('does nothing when the clinic is already in the requested state', async () => {
+    const { facilities, written, audit } = services({ facility: { acceptingBookings: true, acceptingBookingsChangedAt: null } });
+    await expect(facilities.setAcceptingBookings('f1', true, source)).resolves.toMatchObject({ acceptingBookings: true });
+    expect(written('facility.update')).toHaveLength(0);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an unknown clinic', async () => {
+    await expect(services({ facility: null }).facilities.setAcceptingBookings('nope', false, source)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

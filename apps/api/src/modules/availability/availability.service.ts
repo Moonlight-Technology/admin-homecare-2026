@@ -113,19 +113,22 @@ export class AvailabilityService {
    * summed duration of the chosen offerings — fits before the window closes, misses blocks, and has capacity left.
    */
   async publicSlots(facilityId: string, query: PublicSlotQueryDto, now = new Date()) {
-    const facility = await this.prisma.facility.findFirst({ where: { id: facilityId, verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE', provider: { status: 'ACTIVE' } }, select: { timezone: true } });
+    const facility = await this.prisma.facility.findFirst({ where: { id: facilityId, verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE', provider: { status: 'ACTIVE' } }, select: { timezone: true, acceptingBookings: true } });
     if (!facility) throw AppError.notFound();
     const today = localDate(now, facility.timezone);
     if (query.date < today || query.date > addDays(today, PUBLIC_HORIZON_DAYS)) {
       throw AppError.unprocessable('DATE_OUT_OF_RANGE', `Choose a date from today up to ${PUBLIC_HORIZON_DAYS} days ahead.`, { fields: { date: ['date is outside the booking horizon'] } });
     }
     const durationMinutes = await this.visitDuration(facilityId, query.mode, query.offeringIds ?? []);
+    // A clinic that switched itself to closed stays listed but offers no times.
+    if (!facility.acceptingBookings) return { date: query.date, mode: query.mode, timezone: facility.timezone, durationMinutes, acceptingBookings: false, slots: [] };
     const { slots, blocks } = await this.slotsFor(facilityId, query.mode, query.date, 1);
     return {
       date: query.date,
       mode: query.mode,
       timezone: facility.timezone,
       durationMinutes,
+      acceptingBookings: true,
       slots: slots.filter((slot) => fitsVisit(slot, durationMinutes, blocks, now)).map((slot) => ({ startsAt: slot.startsAt, endsAt: new Date(slot.startsAt.getTime() + durationMinutes * 60_000), remaining: slot.remaining })),
     };
   }

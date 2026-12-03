@@ -66,8 +66,11 @@ export class FacilitiesService {
     private readonly accountTokens: AccountTokensService,
   ) {}
 
-  /** `POST /clinic-registration`: owner account, facility (DRAFT, INACTIVE), its provider, and an owner membership (AC-FAC-01). */
-  async register(dto: ClinicRegistrationDto, source: AuditSource) {
+  /**
+   * `POST /clinic-registration`: owner account, facility (DRAFT, INACTIVE), its provider, and an owner membership (AC-FAC-01).
+   * `alsoInTransaction` lets the partner app registration add the responsible person in the same commit.
+   */
+  async register(dto: ClinicRegistrationDto, source: AuditSource, alsoInTransaction?: (tx: Db, created: { userId: string; facilityId: string }) => Promise<void>) {
     await this.assertReferences(dto.facility, 'facility.');
     await this.assertEmailFree(dto.owner.email, 'owner.email');
     const passwordHash = await this.passwords.hash(dto.owner.password);
@@ -76,7 +79,8 @@ export class FacilitiesService {
       const facility = await this.createFacility(tx, dto.facility, { registeredVia: 'SELF', createdById: user.id });
       await this.addOwner(tx, facility.id, user.id);
       await this.audit.record({ ...source, actorId: user.id }, { event: 'FACILITY_REGISTERED', entityType: 'Facility', entityId: facility.id, facilityId: facility.id, after: { displayName: facility.displayName, ownerId: user.id } }, tx);
-      return { facilityId: facility.id };
+      await alsoInTransaction?.(tx, { userId: user.id, facilityId: facility.id });
+      return { facilityId: facility.id, userId: user.id };
     });
   }
 
@@ -172,6 +176,25 @@ export class FacilitiesService {
       await this.audit.record(source, { event: dto.action === 'ACTIVATE' ? 'FACILITY_ACTIVATED' : 'FACILITY_SUSPENDED', entityType: 'Facility', entityId: id, facilityId: id, before: { operatingStatus: facility.operatingStatus }, after: { operatingStatus, reason: dto.reason ?? null } }, tx);
     });
     return this.detail(id);
+  }
+
+  /**
+   * The clinic's own open/closed switch (partner app). Separate from the platform's ACTIVATE/SUSPEND: a closed clinic
+   * stays listed and keeps its orders, it just takes no new bookings. Setting the current value again is a no-op.
+   */
+  async setAcceptingBookings(id: string, acceptingBookings: boolean, source: AuditSource) {
+    const current = await this.prisma.facility.findUnique({ where: { id }, select: { acceptingBookings: true, acceptingBookingsChangedAt: true } });
+    if (!current) throw AppError.notFound();
+    if (current.acceptingBookings === acceptingBookings) return current;
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.facility.update({
+        where: { id },
+        data: { acceptingBookings, acceptingBookingsChangedAt: new Date() },
+        select: { acceptingBookings: true, acceptingBookingsChangedAt: true },
+      });
+      await this.audit.record(source, { event: acceptingBookings ? 'FACILITY_BOOKINGS_OPENED' : 'FACILITY_BOOKINGS_CLOSED', entityType: 'Facility', entityId: id, facilityId: id, before: { acceptingBookings: current.acceptingBookings }, after: { acceptingBookings } }, tx);
+      return updated;
+    });
   }
 
   private async createFacility(tx: Db, profile: FacilityProfileDto, meta: { registeredVia: 'SELF' | 'ADMIN'; createdById: string | null }) {

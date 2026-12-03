@@ -80,6 +80,19 @@ enum FacilityMediaKind {
   PHOTO
 }
 
+/// Gallery section a clinic photo belongs to (the partner app groups photos this way).
+enum FacilityMediaCategory {
+  MAIN_BUILDING
+  LOBBY
+  PRACTICE_ROOM
+  FEATURED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
 enum DocumentStatus {
   PENDING_UPLOAD
   UPLOADED
@@ -161,6 +174,9 @@ model User {
   name         String
   passwordHash String?
   status       UserStatus @default(INVITED)
+  /// Normalised 628… number, only ever set by a successful OTP check (partner app).
+  phone           String?
+  phoneVerifiedAt DateTime? @db.Timestamptz(3)
   lastLoginAt  DateTime?  @db.Timestamptz(3)
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
@@ -168,29 +184,64 @@ model User {
   memberships         Membership[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  otpChallenges       OtpChallenge[]
   practitioner        Practitioner?
 
   @@map("users")
 }
 
+/// Where a refresh session lives: the admin web (HTTP-only cookie) or the partner mobile app (request body).
+enum SessionClient {
+  WEB
+  MOBILE
+}
+
 /// Opaque refresh tokens, stored hashed. Rotated on every use; a reused token revokes its whole family.
+/// A token only refreshes through the endpoint of its own client type.
 model RefreshToken {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @db.Uuid
-  familyId   String    @db.Uuid
-  tokenHash  String    @unique
-  expiresAt  DateTime  @db.Timestamptz(3)
-  revokedAt  DateTime? @db.Timestamptz(3)
-  replacedBy String?   @db.Uuid
+  id         String        @id @default(uuid()) @db.Uuid
+  userId     String        @db.Uuid
+  familyId   String        @db.Uuid
+  tokenHash  String        @unique
+  client     SessionClient @default(WEB)
+  /// App-generated install id and a readable label, MOBILE only.
+  deviceId   String?
+  deviceName String?
+  expiresAt  DateTime      @db.Timestamptz(3)
+  revokedAt  DateTime?     @db.Timestamptz(3)
+  replacedBy String?       @db.Uuid
   userAgent  String?
   ip         String?
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([familyId])
   @@map("refresh_tokens")
+}
+
+enum OtpPurpose {
+  PHONE_VERIFICATION
+}
+
+/// One SMS code sent to a signed-in user. Only a keyed hash of the code is stored; a newer challenge for the same
+/// user and purpose supersedes the older ones, and each allows a limited number of attempts.
+model OtpChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  purpose    OtpPurpose
+  phone      String
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @db.Timestamptz(3)
+  consumedAt DateTime?  @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@map("otp_challenges")
 }
 
 /// One-time, time-limited account tokens (password reset, invitation), stored hashed (AC-SEC-01).
@@ -438,6 +489,9 @@ model Facility {
   verifiedAt         DateTime?          @db.Timestamptz(3)
   /// Reason for the latest activation/suspension, shown to the clinic.
   statusReason       String?
+  /// The clinic's own open/closed switch. Closed clinics stay listed but take no new bookings; existing orders go on.
+  acceptingBookings  Boolean            @default(true)
+  acceptingBookingsChangedAt DateTime?  @db.Timestamptz(3)
   /// Self-registered by the owner, or created by a platform admin (spec §5.2).
   registeredVia      String             @default("SELF")
   createdById        String?            @db.Uuid
@@ -456,6 +510,7 @@ model Facility {
   blocks       ScheduleBlock[]
   orders       Order[]
   media        FacilityMedia[]
+  responsiblePerson FacilityResponsiblePerson?
 
   @@index([verificationStatus])
   @@index([operatingStatus])
@@ -530,6 +585,8 @@ model FacilityMedia {
   facilityId  String            @db.Uuid
   documentId  String            @unique @db.Uuid
   kind        FacilityMediaKind
+  /// PHOTO only; null for the logo and for photos uploaded before categories existed.
+  category    FacilityMediaCategory?
   caption     String?
   sortOrder   Int               @default(0)
   createdById String?           @db.Uuid
@@ -541,6 +598,29 @@ model FacilityMedia {
 
   @@index([facilityId, kind, sortOrder])
   @@map("facility_media")
+}
+
+/// Person legally responsible for a clinic (penanggung jawab / CEO). Part of what is verified, so the clinic cannot
+/// change it while under review or after verification. NIK and NIP are encrypted like practitioner credentials.
+model FacilityResponsiblePerson {
+  id            String    @id @default(uuid()) @db.Uuid
+  facilityId    String    @unique @db.Uuid
+  fullName      String
+  nikEncrypted  String
+  nikMasked     String
+  nipEncrypted  String?
+  nipMasked     String?
+  phone         String?
+  address       String?
+  birthDate     DateTime? @db.Date
+  gender        Gender?
+  lastEducation String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@map("facility_responsible_persons")
 }
 
 /// Append-only review decisions for facility applications and practitioners.

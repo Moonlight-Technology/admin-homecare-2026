@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsEmail, IsIn, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsEmail, IsIn, IsInt, IsISO8601, IsLatitude, IsLongitude, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { PASSWORD_MIN_LENGTH } from '../../auth/password.service';
 
@@ -114,14 +114,38 @@ export class MediaUploadInitDto {
   @ApiProperty({ description: 'At most 5 MB.' }) @Type(() => Number) @IsInt() sizeBytes: number;
 }
 
+export const FACILITY_MEDIA_CATEGORIES = ['MAIN_BUILDING', 'LOBBY', 'PRACTICE_ROOM', 'FEATURED'] as const;
+export type FacilityMediaCategoryValue = (typeof FACILITY_MEDIA_CATEGORIES)[number];
+
 export class MediaCompleteDto {
   @ApiProperty() @IsUUID() documentId: string;
   @ApiProperty({ enum: FACILITY_MEDIA_KINDS }) @IsIn(FACILITY_MEDIA_KINDS) kind: (typeof FACILITY_MEDIA_KINDS)[number];
   @ApiPropertyOptional({ nullable: true, maxLength: 200 }) @IsOptional() @Transform(optional) @IsString() @MaxLength(200) caption?: string | null;
+  @ApiPropertyOptional({ enum: FACILITY_MEDIA_CATEGORIES, nullable: true, description: 'Gallery section; photos only.' })
+  @IsOptional() @Transform(optional) @IsIn(FACILITY_MEDIA_CATEGORIES) category?: FacilityMediaCategoryValue | null;
 }
 
+export const GENDERS = ['MALE', 'FEMALE'] as const;
+
+/** Penanggung jawab / CEO. Sent whole on every save, so NIK is always required. */
+export class ResponsiblePersonDto {
+  @ApiProperty({ example: 'Dr. Budi Santoso' }) @Transform(trim) @IsString() @MinLength(2) @MaxLength(120) fullName: string;
+  @ApiProperty({ description: '16-digit NIK from the ID card. Stored encrypted; responses only show the last 4 digits.', example: '3273010101800001' })
+  @Transform(trim) @Matches(/^[0-9]{16}$/, { message: 'nik must be 16 digits' }) nik: string;
+  @ApiPropertyOptional({ nullable: true, description: '18-digit NIP for civil servants. Stored encrypted.' })
+  @IsOptional() @Transform(optional) @Matches(/^[0-9]{18}$/, { message: 'nip must be 18 digits' }) nip?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Transform(optional) @IsString() @Matches(PHONE, { message: 'phone must be a valid phone number' }) phone?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Transform(optional) @IsString() @MaxLength(500) address?: string | null;
+  @ApiPropertyOptional({ nullable: true, example: '1980-01-01' }) @IsOptional() @Transform(optional) @IsISO8601({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'birthDate must be YYYY-MM-DD' }) birthDate?: string | null;
+  @ApiPropertyOptional({ enum: GENDERS, nullable: true }) @IsOptional() @Transform(optional) @IsIn(GENDERS) gender?: (typeof GENDERS)[number] | null;
+  @ApiPropertyOptional({ nullable: true, example: 'S2' }) @IsOptional() @Transform(optional) @IsString() @MaxLength(60) lastEducation?: string | null;
+}
+
+/** Send only what changes: an omitted field keeps its value, null clears it. */
 export class MediaUpdateDto {
-  @ApiProperty({ nullable: true, maxLength: 200 }) @Transform(optional) @IsOptional() @IsString() @MaxLength(200) caption: string | null;
+  @ApiPropertyOptional({ nullable: true, maxLength: 200 }) @Transform(optional) @IsOptional() @IsString() @MaxLength(200) caption?: string | null;
+  @ApiPropertyOptional({ enum: FACILITY_MEDIA_CATEGORIES, nullable: true, description: 'Gallery section; photos only.' })
+  @IsOptional() @Transform(optional) @IsIn(FACILITY_MEDIA_CATEGORIES) category?: FacilityMediaCategoryValue | null;
 }
 
 export class MediaOrderDto {

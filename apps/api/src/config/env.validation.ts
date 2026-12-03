@@ -40,12 +40,18 @@ export function validateEnv(env: Record<string, unknown>) {
   // Local disk is unencrypted and lives on one machine; production documents belong in object storage (spec §10).
   if (env.NODE_ENV === 'production' && storageDriver === 'local') throw new Error('STORAGE_DRIVER=local is for development only; use minio in production (see docs/MINIO_DEPLOYMENT.md).');
   if (env.NODE_ENV === 'production' && env.COOKIE_SECURE !== 'true') throw new Error('COOKIE_SECURE must be true in production.');
+  if (![undefined, '', 'true', 'false'].includes(env.OTP_DEV_ECHO as string)) throw new Error('OTP_DEV_ECHO must be true or false.');
+  // Returning SMS codes in the response is the Laravel bug this API must not repeat (plan §6.6).
+  if (env.NODE_ENV === 'production' && env.OTP_DEV_ECHO === 'true') throw new Error('OTP_DEV_ECHO must not be enabled in production.');
+  const otpTtlSeconds = Number(env.OTP_TTL_SECONDS ?? 300);
+  if (!Number.isInteger(otpTtlSeconds) || otpTtlSeconds < 60 || otpTtlSeconds > 900) throw new Error('OTP_TTL_SECONDS must be an integer from 60 to 900.');
   return {
     ...env,
     ...notificationConfig(env),
     PORT: Number(env.PORT ?? 4000),
     JWT_ACCESS_TTL_SECONDS: Number(env.JWT_ACCESS_TTL_SECONDS ?? 900),
     REFRESH_TOKEN_TTL_DAYS: Number(env.REFRESH_TOKEN_TTL_DAYS ?? 14),
+    MOBILE_REFRESH_TOKEN_TTL_DAYS: Number(env.MOBILE_REFRESH_TOKEN_TTL_DAYS ?? 30),
     PASSWORD_RESET_TTL_MINUTES: Number(env.PASSWORD_RESET_TTL_MINUTES ?? 30),
     INVITATION_TTL_HOURS: Number(env.INVITATION_TTL_HOURS ?? 72),
     DOCUMENT_URL_TTL_SECONDS: Number(env.DOCUMENT_URL_TTL_SECONDS ?? 300),
@@ -56,5 +62,7 @@ export function validateEnv(env: Record<string, unknown>) {
     STORAGE_DIR: String(env.STORAGE_DIR ?? './storage'),
     COOKIE_SECURE: env.COOKIE_SECURE === 'true',
     ALLOW_LOCALHOST_DEV: allowLocalhostDev,
+    OTP_TTL_SECONDS: otpTtlSeconds,
+    OTP_DEV_ECHO: env.OTP_DEV_ECHO === 'true',
   };
 }

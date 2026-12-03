@@ -85,6 +85,9 @@ async function seedMasterData() {
     { code: 'IZIN_OPERASIONAL', ownerType: 'FACILITY' as const, name: 'Izin operasional klinik', description: 'Izin operasional yang masih berlaku dari Dinas Kesehatan.', mandatory: true, sortOrder: 1 },
     { code: 'NIB', ownerType: 'FACILITY' as const, name: 'Nomor Induk Berusaha (NIB)', description: 'Dokumen NIB dari OSS.', mandatory: true, sortOrder: 2 },
     { code: 'FOTO_KLINIK', ownerType: 'FACILITY' as const, name: 'Foto tampak depan klinik', description: null, mandatory: false, sortOrder: 3 },
+    // Collected by the partner app with the responsible person's NIK. Optional so clinics registered on the web
+    // (which have no responsible person yet) are not blocked; operations can make it mandatory in Master Data.
+    { code: 'KTP_PENANGGUNG_JAWAB', ownerType: 'FACILITY' as const, name: 'KTP penanggung jawab', description: 'KTP penanggung jawab / pimpinan klinik, sesuai NIK yang diisi.', mandatory: false, sortOrder: 4 },
   ]) {
     await prisma.documentRequirement.upsert({ where: { code: requirement.code }, update: {}, create: requirement });
   }

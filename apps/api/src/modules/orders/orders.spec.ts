@@ -82,7 +82,7 @@ const offering = (overrides: Record<string, unknown> = {}) => ({
   masterService: { active: true, deletedAt: null }, modes: [{ enabled: true, priceOverride: null, visitFee: new Prisma.Decimal('50000') }], ...overrides,
 });
 
-function bookingService(state: { existing?: unknown; offerings?: unknown[]; bookable?: boolean } = {}) {
+function bookingService(state: { existing?: unknown; offerings?: unknown[]; bookable?: boolean; facility?: unknown } = {}) {
   const created: unknown[] = [];
   const prisma: Record<string, unknown> = {
     order: {
@@ -90,7 +90,7 @@ function bookingService(state: { existing?: unknown; offerings?: unknown[]; book
       create: jest.fn(async (args: unknown) => { created.push(args); return { id: 'order-1', code: 'NK-1' }; }),
       findUniqueOrThrow: jest.fn(async () => ({ id: 'order-1', code: 'NK-1', status: 'PENDING_APPROVAL' })),
     },
-    facility: { findFirst: jest.fn(async () => ({ id: 'f1', displayName: 'Klinik', addressLine: 'Jl. A', phone: null, timezone: 'Asia/Jakarta', provider: { id: 'prov-1' } })) },
+    facility: { findFirst: jest.fn(async () => (state.facility === undefined ? { id: 'f1', displayName: 'Klinik', addressLine: 'Jl. A', phone: null, timezone: 'Asia/Jakarta', provider: { id: 'prov-1' } } : state.facility)) },
     serviceOffering: { findMany: jest.fn(async () => state.offerings ?? [offering(), offering({ id: 'off-2', name: 'Gula darah', basePrice: new Prisma.Decimal('40000'), durationMinutes: 15, modes: [{ enabled: true, priceOverride: new Prisma.Decimal('45000'), visitFee: new Prisma.Decimal('75000') }] })]) },
     membership: { findFirst: jest.fn(async () => null) },
   };
@@ -98,7 +98,7 @@ function bookingService(state: { existing?: unknown; offerings?: unknown[]; book
   const availability = { isBookable: jest.fn(async () => state.bookable ?? true) } as unknown as AvailabilityService;
   const audit = { record: jest.fn() } as unknown as AuditService;
   const outbox = { enqueue: jest.fn() } as unknown as OutboxService;
-  return { created, availability, bookings: new BookingsService(prisma as unknown as PrismaService, availability, audit, outbox) };
+  return { created, availability, prisma, bookings: new BookingsService(prisma as unknown as PrismaService, availability, audit, outbox) };
 }
 
 const booking = { customerId: 'c1', patient: { id: 'p1', name: 'Siti Rahma' }, facilityId: 'f1', mode: 'HOMECARE' as const, scheduledAt: '2026-12-01T01:00:00.000Z', items: [{ offeringId: 'off-1' }, { offeringId: 'off-2', quantity: 2 }], address: { line: 'Jl. Kenanga No. 5' } };
@@ -119,6 +119,17 @@ describe('bookings (spec §5.5)', () => {
     expect(String(data.grandTotal)).toBe('315000');
     // 30 + 2 × 15 minutes must fit the slot.
     expect(availability.isBookable).toHaveBeenCalledWith('f1', 'HOMECARE', new Date(booking.scheduledAt), 60);
+  });
+
+  it('only books clinics that are public and switched open', async () => {
+    const { bookings, prisma } = bookingService();
+    await bookings.create(booking, 'key-00000010');
+    const facility = prisma.facility as { findFirst: jest.Mock };
+    expect(facility.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE', acceptingBookings: true }) }));
+
+    const closed = bookingService({ facility: null });
+    await expect(closed.bookings.create(booking, 'key-00000011')).rejects.toMatchObject({ code: 'FACILITY_NOT_BOOKABLE' });
+    expect(closed.created).toHaveLength(0);
   });
 
   it("refuses services of another clinic (AC-ORD-02)", async () => {

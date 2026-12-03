@@ -19,11 +19,13 @@ import {
   MediaOrderDto,
   MediaUpdateDto,
   MediaUploadInitDto,
+  ResponsiblePersonDto,
   ReviewDecisionDto,
   UpdateFacilityProfileDto,
 } from './dto/facility.dto';
 import { FacilitiesService, LOCKED_FOR_REVIEW } from './facilities.service';
 import { FacilityMediaService } from './facility-media.service';
+import { ResponsiblePersonService } from './responsible-person.service';
 import { VerificationService } from './verification.service';
 
 const platformSource = (request: AuthenticatedRequest) => ({ ...auditSource(request, 'PLATFORM'), actorId: request.auth!.userId });
@@ -38,8 +40,9 @@ export class ClinicRegistrationController {
   @Post()
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  register(@Body() body: ClinicRegistrationDto, @Req() request: AuthenticatedRequest) {
-    return this.facilities.register(body, auditSource(request, 'PUBLIC'));
+  async register(@Body() body: ClinicRegistrationDto, @Req() request: AuthenticatedRequest) {
+    const { facilityId } = await this.facilities.register(body, auditSource(request, 'PUBLIC'));
+    return { facilityId };
   }
 }
 
@@ -50,7 +53,31 @@ export class AdminFacilitiesController {
   constructor(
     private readonly facilities: FacilitiesService,
     private readonly media: FacilityMediaService,
+    private readonly responsiblePerson: ResponsiblePersonService,
   ) {}
+
+  @Get(':id/responsible-person')
+  @ApiOperation({ summary: 'View the clinic responsible person', description: 'NIK and NIP are masked. null when not filled in yet.' })
+  @RequirePlatform(PLATFORM.facilityRead)
+  async getResponsiblePerson(@Param('id', ParseUUIDPipe) id: string) {
+    await this.facilities.detail(id);
+    return this.responsiblePerson.get(id);
+  }
+
+  @Put(':id/responsible-person')
+  @ApiOperation({ summary: 'Set the clinic responsible person', description: 'The platform can change it at any verification status.' })
+  @RequirePlatform(PLATFORM.facilityUpdate)
+  setResponsiblePerson(@Param('id', ParseUUIDPipe) id: string, @Body() body: ResponsiblePersonDto, @Req() request: AuthenticatedRequest) {
+    return this.responsiblePerson.upsert(id, body, platformSource(request), 'PLATFORM');
+  }
+
+  @Post(':id/responsible-person/reveal')
+  @ApiOperation({ summary: 'Show the full NIK/NIP', description: 'For checking against the ID card during review. Every reveal is audited.' })
+  @RequirePlatform(PLATFORM.facilityReview)
+  @HttpCode(HttpStatus.OK)
+  revealResponsiblePerson(@Param('id', ParseUUIDPipe) id: string, @Req() request: AuthenticatedRequest) {
+    return this.responsiblePerson.reveal(id, platformSource(request));
+  }
 
   @Get(':id/media')
   @ApiOperation({ summary: 'View a clinic logo and photos (read-only)' })
@@ -232,10 +259,10 @@ export class ClinicFacilityController {
   }
 
   @Patch('profile/media/:id')
-  @ApiOperation({ summary: 'Change a logo/photo caption' })
+  @ApiOperation({ summary: 'Change a logo/photo caption or a photo category', description: 'Omitted fields keep their value; null clears them.' })
   @RequireFacility(CLINIC.profileUpdate)
   mediaUpdate(@CurrentFacility() scope: FacilityScope, @Param('id', ParseUUIDPipe) id: string, @Body() body: MediaUpdateDto, @Req() request: AuthenticatedRequest) {
-    return this.media.updateCaption(scope.facilityId, id, body.caption ?? null, clinicSource(request));
+    return this.media.updateDetails(scope.facilityId, id, { caption: body.caption, category: body.category }, clinicSource(request));
   }
 
   @Delete('profile/media/:id')

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { type FacilityMediaKind, Prisma } from '@prisma/client';
+import { type FacilityMediaCategory, type FacilityMediaKind, Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { PrismaService, type Db } from '../../prisma/prisma.service';
 import { AuditService, type AuditSource } from '../audit/audit.service';
@@ -12,6 +12,7 @@ export const MAX_FACILITY_PHOTOS = 8;
 const mediaFields = {
   id: true,
   kind: true,
+  category: true,
   caption: true,
   sortOrder: true,
   createdAt: true,
@@ -19,6 +20,9 @@ const mediaFields = {
 } satisfies Prisma.FacilityMediaSelect;
 
 type MediaRow = Prisma.FacilityMediaGetPayload<{ select: typeof mediaFields }>;
+
+const categoryOnLogo = () =>
+  AppError.unprocessable('VALIDATION_FAILED', 'Only photos have a gallery category.', { fields: { category: ['not allowed for the logo'] } });
 
 /**
  * Clinic profile media (spec §4 `/clinic/profile`): one logo plus a small photo gallery. Bytes are private documents
@@ -51,7 +55,8 @@ export class FacilityMediaService {
   }
 
   /** Completes the upload and attaches it. A new logo replaces the previous one; photos are appended at the end. */
-  async complete(facilityId: string, input: { documentId: string; kind: FacilityMediaKind; caption?: string | null }, source: AuditSource) {
+  async complete(facilityId: string, input: { documentId: string; kind: FacilityMediaKind; caption?: string | null; category?: FacilityMediaCategory | null }, source: AuditSource) {
+    if (input.kind === 'LOGO' && input.category) throw categoryOnLogo();
     const owner = { ownerType: 'FACILITY_MEDIA' as const, ownerId: facilityId };
     const removedKeys: string[] = [];
     const row = await this.prisma.$transaction(async (tx) => {
@@ -70,21 +75,24 @@ export class FacilityMediaService {
         }
       }
       const created = await tx.facilityMedia.create({
-        data: { facilityId, documentId: input.documentId, kind: input.kind, caption: input.caption ?? null, sortOrder, createdById: source.actorId ?? null },
+        data: { facilityId, documentId: input.documentId, kind: input.kind, category: input.category ?? null, caption: input.caption ?? null, sortOrder, createdById: source.actorId ?? null },
         select: mediaFields,
       });
-      await this.audit.record(source, { event: 'FACILITY_MEDIA_ADDED', entityType: 'FacilityMedia', entityId: created.id, facilityId, after: { kind: created.kind, documentId: input.documentId, caption: created.caption, replacedLogo: removedKeys.length > 0 } }, tx);
+      await this.audit.record(source, { event: 'FACILITY_MEDIA_ADDED', entityType: 'FacilityMedia', entityId: created.id, facilityId, after: { kind: created.kind, category: created.category, documentId: input.documentId, caption: created.caption, replacedLogo: removedKeys.length > 0 } }, tx);
       return created;
     });
     await this.documents.removeObjects(removedKeys);
     return this.present(row);
   }
 
-  async updateCaption(facilityId: string, id: string, caption: string | null, source: AuditSource) {
+  /** Changes the caption and/or the gallery category; an omitted field keeps its value, null clears it. */
+  async updateDetails(facilityId: string, id: string, changes: { caption?: string | null; category?: FacilityMediaCategory | null }, source: AuditSource) {
+    const data = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as typeof changes;
     const row = await this.prisma.$transaction(async (tx) => {
       const before = await this.owned(tx, facilityId, id);
-      const updated = await tx.facilityMedia.update({ where: { id }, data: { caption }, select: mediaFields });
-      await this.audit.record(source, { event: 'FACILITY_MEDIA_UPDATED', entityType: 'FacilityMedia', entityId: id, facilityId, before: { caption: before.caption }, after: { caption } }, tx);
+      if (before.kind === 'LOGO' && data.category) throw categoryOnLogo();
+      const updated = await tx.facilityMedia.update({ where: { id }, data, select: mediaFields });
+      await this.audit.record(source, { event: 'FACILITY_MEDIA_UPDATED', entityType: 'FacilityMedia', entityId: id, facilityId, before: { caption: before.caption, category: before.category }, after: { caption: updated.caption, category: updated.category } }, tx);
       return updated;
     });
     return this.present(row);
@@ -122,7 +130,7 @@ export class FacilityMediaService {
 
   /** Media of another facility answers 404 so its existence does not leak (spec §8). */
   private async owned(db: Db, facilityId: string, id: string) {
-    const media = await db.facilityMedia.findFirst({ where: { id, facilityId }, select: { id: true, kind: true, caption: true, documentId: true } });
+    const media = await db.facilityMedia.findFirst({ where: { id, facilityId }, select: { id: true, kind: true, category: true, caption: true, documentId: true } });
     if (!media) throw AppError.notFound();
     return media;
   }
