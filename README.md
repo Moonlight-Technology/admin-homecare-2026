@@ -330,6 +330,8 @@ Swagger dan panduan integrasi: [docs/SWAGGER.md](docs/SWAGGER.md). Daftar endpoi
 | `pnpm --filter @nakes/api storage:check` | Verify MinIO PUT/HEAD/GET/DELETE with a disposable random probe object |
 | `pnpm --filter @nakes/api prisma:migrate` | Create a new migration in development |
 
+Regresi browser halaman Keuangan (penarikan, refund, komisi): setelah `next build` dan `next start`, jalankan `node preview/flow-finance.mjs` dari `apps/admin-web` (fixture, bukan API sungguhan).
+
 ### Akses web lokal ke API dev (sementara)
 
 Server dev dapat mengaktifkan `ALLOW_LOCALHOST_DEV=true` di environment API untuk mengizinkan hanya `http://localhost:3000`, menggunakan cookie refresh terpisah yang secure dan partitioned. Pengecualian ini hanya dapat diaktifkan saat `WEB_ORIGIN=https://dev.nakeshomecare.com`, `API_PUBLIC_URL=https://dev.nakeshomecare.com/api/v1`, dan `COOKIE_SECURE=true`. Domain dev tetap menggunakan cookie SameSite=Strict. Hapus atau set `ALLOW_LOCALHOST_DEV=false` lalu recreate API setelah pengembangan selesai.
