@@ -19290,6 +19290,32 @@
             }
           },
           {
+            "name": "statusIn",
+            "required": false,
+            "in": "query",
+            "description": "Several statuses, comma-separated (e.g. REJECTED,CANCELLED,EXPIRED,NO_SHOW). Ignored when status is set.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "visitStage",
+            "required": false,
+            "in": "query",
+            "description": "Homecare travel stage (partner app).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "EN_ROUTE",
+                "ARRIVED"
+              ]
+            }
+          },
+          {
             "name": "mode",
             "required": false,
             "in": "query",
@@ -21399,6 +21425,32 @@
                 "CANCELLED",
                 "EXPIRED",
                 "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "statusIn",
+            "required": false,
+            "in": "query",
+            "description": "Several statuses, comma-separated (e.g. REJECTED,CANCELLED,EXPIRED,NO_SHOW). Ignored when status is set.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "visitStage",
+            "required": false,
+            "in": "query",
+            "description": "Homecare travel stage (partner app).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "EN_ROUTE",
+                "ARRIVED"
               ]
             }
           },

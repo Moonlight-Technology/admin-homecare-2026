@@ -17553,6 +17553,10 @@ export interface operations {
                 search?: string;
                 sortOrder?: "asc" | "desc";
                 status?: "PENDING_APPROVAL" | "CONFIRMED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW";
+                /** @description Several statuses, comma-separated (e.g. REJECTED,CANCELLED,EXPIRED,NO_SHOW). Ignored when status is set. */
+                statusIn?: string[];
+                /** @description Homecare travel stage (partner app). */
+                visitStage?: "NONE" | "EN_ROUTE" | "ARRIVED";
                 mode?: "ON_SITE" | "HOMECARE";
                 assignmentStatus?: "UNASSIGNED" | "PARTIALLY_ASSIGNED" | "ASSIGNED";
                 /** @description First local visit date (YYYY-MM-DD). */
@@ -19048,6 +19052,10 @@ export interface operations {
                 search?: string;
                 sortOrder?: "asc" | "desc";
                 status?: "PENDING_APPROVAL" | "CONFIRMED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "EXPIRED" | "NO_SHOW";
+                /** @description Several statuses, comma-separated (e.g. REJECTED,CANCELLED,EXPIRED,NO_SHOW). Ignored when status is set. */
+                statusIn?: string[];
+                /** @description Homecare travel stage (partner app). */
+                visitStage?: "NONE" | "EN_ROUTE" | "ARRIVED";
                 mode?: "ON_SITE" | "HOMECARE";
                 assignmentStatus?: "UNASSIGNED" | "PARTIALLY_ASSIGNED" | "ASSIGNED";
                 /** @description First local visit date (YYYY-MM-DD). */
