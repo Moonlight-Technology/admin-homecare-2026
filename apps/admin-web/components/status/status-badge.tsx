@@ -33,6 +33,9 @@ const STATUSES: Record<string, StatusMeta> = {
   CANCELLED: { label: 'Dibatalkan', tone: 'neutral', icon: Ban },
   EXPIRED: { label: 'Kedaluwarsa', tone: 'neutral', icon: Clock },
   NO_SHOW: { label: 'Tidak hadir', tone: 'warning', icon: XCircle },
+  // Withdrawals and refunds (PENDING and REJECTED above)
+  PAID: { label: 'Sudah dibayar', tone: 'success', icon: CheckCircle2 },
+  REFUNDED: { label: 'Sudah direfund', tone: 'success', icon: CheckCircle2 },
   // Order items / assignment
   PENDING: { label: 'Menunggu', tone: 'neutral', icon: Circle },
   NOT_PERFORMED: { label: 'Tidak dilakukan', tone: 'danger', icon: XCircle },
