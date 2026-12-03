@@ -5,13 +5,14 @@ import type { AuditService } from '../audit/audit.service';
 import type { AvailabilityService } from '../availability/availability.service';
 import type { OutboxService } from '../notifications/outbox.service';
 import { OrderQueryDto } from './dto/order.dto';
+import type { LedgerService } from '../finance/ledger.service';
 import type { OrderExpiryService } from './order-expiry.service';
 import { OrdersService } from './orders.service';
 
 function setup() {
   const findMany = jest.fn(async () => [{ id: 'o1', code: 'NKS-1', status: 'IN_PROGRESS', visitStage: 'EN_ROUTE', patientSnapshot: { name: 'Siti' }, items: [{ nameSnapshot: 'Cek darah', quantity: 1, durationMinutes: 30 }] }]);
   const prisma = { order: { findMany, count: jest.fn(async () => 1), groupBy: jest.fn(async () => []) } };
-  const service = new OrdersService(prisma as unknown as PrismaService, {} as AvailabilityService, {} as AuditService, {} as OutboxService, {} as OrderExpiryService);
+  const service = new OrdersService(prisma as unknown as PrismaService, {} as AvailabilityService, {} as AuditService, {} as OutboxService, {} as OrderExpiryService, {} as LedgerService);
   return { service, findMany };
 }
 

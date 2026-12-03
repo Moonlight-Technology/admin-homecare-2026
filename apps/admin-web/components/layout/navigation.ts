@@ -11,6 +11,7 @@ import {
   Store,
   UserCog,
   Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -27,6 +28,7 @@ export const PLATFORM_NAV: NavItem[] = [
   { label: 'Tenaga Kesehatan', href: '/admin/practitioners', icon: Stethoscope, permission: 'practitioner:read', ready: true },
   { label: 'Master Data', href: '/admin/master', icon: Database, permission: 'master:read', ready: true },
   { label: 'Order', href: '/admin/orders', icon: ClipboardList, permission: 'order:read-all', ready: true },
+  { label: 'Keuangan', href: '/admin/finance', icon: Wallet, permission: 'finance:read', ready: true },
   { label: 'Pengguna', href: '/admin/users', icon: UserCog, permission: 'platform-user:read', ready: true },
   { label: 'Audit Log', href: '/admin/audit-logs', icon: ScrollText, permission: 'audit:read', ready: true },
 ];

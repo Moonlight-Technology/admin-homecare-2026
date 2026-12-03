@@ -7,6 +7,8 @@ import type { AuditService } from '../audit/audit.service';
 import type { OutboxService } from '../notifications/outbox.service';
 import { approvalDeadline, OrderExpiryService, type ExpiryPolicy } from './order-expiry.service';
 
+jest.mock('../finance/refunds.service', () => ({ ...jest.requireActual('../finance/refunds.service'), queueRefundIfNeeded: jest.fn(async () => false) }));
+
 const now = new Date('2026-12-01T03:00:00Z');
 const order = { id: 'o1', code: 'NK-TEST', facilityId: 'f1', customerId: 'c1', status: 'PENDING_APPROVAL' as const, version: 0, createdAt: new Date('2026-12-01T01:00:00Z'), scheduledAt: new Date('2026-12-01T08:00:00Z'), slotId: null };
 function setup(policy: ExpiryPolicy = { mode: 'after_creation', minutes: 120 }) {

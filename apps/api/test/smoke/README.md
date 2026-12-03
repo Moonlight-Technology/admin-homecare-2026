@@ -121,3 +121,22 @@ documents, logo replacement (including concurrent replacements and the one-logo 
 reordering, the photo limit under concurrent completions, removal, the read-only platform view and audit entries.
 Storage is temporary local files, not MinIO. Browser regression: `node preview/flow-facility-media.mjs` from
 `apps/admin-web` against a built/running web app.
+
+### Payments, wallet and withdrawals (focused real PostgreSQL + HTTP)
+
+Set `$env:SMOKE_ONLY_FINANCE = '1'` (or `SMOKE_INCLUDE_FINANCE`) with `SMOKE_ALLOW_ISOLATED_SCHEMA=1`. The disposable API gets a
+generated `MIDTRANS_SERVER_KEY`, and the test signs Midtrans notifications with it; Midtrans itself is never called, so Snap token
+creation (`POST /bookings/:code/payment`) is not covered here. It checks signature/amount verification, replays and late notices,
+completed-then-paid, paid-then-completed and complete-vs-webhook races (exactly one earning), failed payments, the commission
+snapshot per entry, wallet access (owner only), withdrawal rules (minimum, balance, one pending), concurrent requests and
+approve-vs-reject races, refunds (queued for paid orders that are rejected, cancelled or expired, also when the payment arrives late and when it races the rejection), masked/encrypted bank accounts with an audited reveal, and that the wallet equals the ledger sum.
+
+### Partner mobile API (focused real PostgreSQL + HTTP)
+
+Set `$env:SMOKE_ONLY_PARTNER = '1'` (or `SMOKE_INCLUDE_PARTNER` to add it to a full run), with
+`SMOKE_ALLOW_ISOLATED_SCHEMA=1`, then run the same isolated-schema command. The disposable API runs with
+`OTP_DEV_ECHO=true` so the code comes back in the response; SMS delivery stays off. It checks registration from the app
+(atomic, duplicate email, NIK validation, NIK never stored in plain text), mobile login, single-use refresh with reuse
+detection, logout, `partner/me`, profile and open/closed switch with audit, OTP (cooldown, wrong code, replay, cross-user),
+and the homecare visit (unassigned and on-site refusals, concurrent depart, location, photo upload, arrive, stage
+filters, cross-clinic 404s). Keep it under 5 partner logins per minute (route throttle).
