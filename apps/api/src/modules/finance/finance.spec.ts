@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { commissionFor, DEFAULT_FINANCE_SETTINGS, FinanceSettingsService } from './finance-settings.service';
 import { LedgerService } from './ledger.service';
 import { attemptStatusOf, PaymentsService, type MidtransNotification } from './payments.service';
+import { queueRefundIfNeeded, RefundsService } from './refunds.service';
 import { WithdrawalsService } from './withdrawals.service';
 
 const KEY = 'SB-Mid-server-test-key';
@@ -42,10 +43,11 @@ describe('payment notifications', () => {
   const source = { actorId: null, scope: 'PUBLIC' as const };
   const base: MidtransNotification = { order_id: 'NKS-1-1', status_code: '200', gross_amount: '150000.00', transaction_status: 'settlement', payment_type: 'qris', transaction_id: 't1' };
 
-  function setup(payment: Record<string, unknown> | null = { id: 'p1', orderId: 'o1', gatewayOrderId: 'NKS-1-1', amount: new Prisma.Decimal(150000), status: 'PENDING' }, updated = 1) {
+  function setup(payment: Record<string, unknown> | null = { id: 'p1', orderId: 'o1', gatewayOrderId: 'NKS-1-1', amount: new Prisma.Decimal(150000), status: 'PENDING' }, updated = 1, orderStatus = 'IN_PROGRESS') {
     const tx = {
-      payment: { updateMany: jest.fn(async () => ({ count: updated })), count: jest.fn(async () => 0) },
-      order: { update: jest.fn(), updateMany: jest.fn() },
+      payment: { updateMany: jest.fn(async () => ({ count: updated })), count: jest.fn(async () => 0), findFirst: jest.fn(async () => ({ id: 'p1', amount: new Prisma.Decimal(150000) })) },
+      order: { update: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn(async () => ({ status: orderStatus, paymentStatus: 'PAID' })) },
+      refund: { createMany: jest.fn(async () => ({ count: 1 })) },
     };
     const prisma = { payment: { findUnique: jest.fn(async () => payment) }, $transaction: jest.fn(async (run: (t: unknown) => unknown) => run(tx)) };
     const ledger = { settleOrder: jest.fn(async () => true) };
@@ -81,6 +83,19 @@ describe('payment notifications', () => {
     await expect(service.handleNotification({ ...base, signature_key: sign(base) }, source)).resolves.toEqual({ received: true, status: 'PAID' });
     expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { paymentStatus: 'PAID' } });
     expect(ledger.settleOrder).toHaveBeenCalledWith(tx, 'o1');
+  });
+
+  it('queues a refund when the money arrives after the order was cancelled', async () => {
+    const { service, tx } = setup(undefined, 1, 'CANCELLED');
+    await service.handleNotification({ ...base, signature_key: sign(base) }, source);
+    expect(tx.refund.createMany).toHaveBeenCalledWith({ skipDuplicates: true, data: [{ orderId: 'o1', paymentId: 'p1', amount: new Prisma.Decimal(150000), reason: 'CANCELLED' }] });
+    expect(tx.order.update).toHaveBeenLastCalledWith({ where: { id: 'o1' }, data: { paymentStatus: 'REFUND_PENDING' } });
+  });
+
+  it('queues no refund for an order that is still alive', async () => {
+    const { service, tx } = setup();
+    await service.handleNotification({ ...base, signature_key: sign(base) }, source);
+    expect(tx.refund.createMany).not.toHaveBeenCalled();
   });
 
   it('does nothing for a repeated notice', async () => {
@@ -183,5 +198,57 @@ describe('withdrawal rules', () => {
     const blocked = setup({ pending: 1 });
     await expect(blocked.service.request('pr1', dto, source, 'f1')).rejects.toMatchObject({ code: 'WITHDRAWAL_PENDING' });
     expect(blocked.tx.ledgerEntry.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('refunds', () => {
+  const db = (order: Record<string, unknown> | null, payment: Record<string, unknown> | null = { id: 'p1', amount: new Prisma.Decimal(150000) }, created = 1) => ({
+    order: { findUnique: jest.fn(async () => order), update: jest.fn() },
+    payment: { findFirst: jest.fn(async () => payment) },
+    refund: { createMany: jest.fn(async () => ({ count: created })) },
+  });
+
+  it.each(['REJECTED', 'CANCELLED', 'EXPIRED'])('queues the full amount when a paid order is %s', async (status) => {
+    const tx = db({ status, paymentStatus: 'PAID' });
+    await expect(queueRefundIfNeeded(tx as never, 'o1')).resolves.toBe(true);
+    expect(tx.refund.createMany).toHaveBeenCalledWith({ skipDuplicates: true, data: [{ orderId: 'o1', paymentId: 'p1', amount: new Prisma.Decimal(150000), reason: status }] });
+    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { paymentStatus: 'REFUND_PENDING' } });
+  });
+
+  it.each([
+    ['unpaid', { status: 'CANCELLED', paymentStatus: 'UNPAID' }],
+    ['already queued', { status: 'CANCELLED', paymentStatus: 'REFUND_PENDING' }],
+    ['no-show', { status: 'NO_SHOW', paymentStatus: 'PAID' }],
+    ['completed', { status: 'COMPLETED', paymentStatus: 'PAID' }],
+    ['confirmed', { status: 'CONFIRMED', paymentStatus: 'PAID' }],
+  ])('queues nothing for an order that is %s', async (_name, order) => {
+    const tx = db(order);
+    await expect(queueRefundIfNeeded(tx as never, 'o1')).resolves.toBe(false);
+    expect(tx.refund.createMany).not.toHaveBeenCalled();
+  });
+
+  it('is a no-op when the refund already exists or no paid attempt is found', async () => {
+    const dup = db({ status: 'CANCELLED', paymentStatus: 'PAID' }, undefined, 0);
+    await expect(queueRefundIfNeeded(dup as never, 'o1')).resolves.toBe(false);
+    expect(dup.order.update).not.toHaveBeenCalled();
+    await expect(queueRefundIfNeeded(db({ status: 'CANCELLED', paymentStatus: 'PAID' }, null) as never, 'o1')).resolves.toBe(false);
+  });
+
+  it('records a refund once and refuses a second time', async () => {
+    const tx = {
+      refund: {
+        findUnique: jest.fn(async () => ({ orderId: 'o1' })),
+        updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }),
+        findUniqueOrThrow: jest.fn(async () => ({ id: 'r1', amount: new Prisma.Decimal(150000), reason: 'CANCELLED', status: 'REFUNDED', reference: 'MID-1', processedAt: null, createdAt: new Date(), order: { id: 'o1', code: 'NKS-1', patientSnapshot: {} }, payment: {} })),
+      },
+      order: { update: jest.fn() },
+    };
+    const prisma = { $transaction: jest.fn(async (run: (t: unknown) => unknown) => run(tx)) };
+    const service = new RefundsService(prisma as never, { record: jest.fn() } as never);
+    const done = await service.complete('r1', 'MID-1', { actorId: 'admin', scope: 'PLATFORM' });
+    expect(done).toMatchObject({ status: 'REFUNDED', amount: '150000.00', order: { code: 'NKS-1' } });
+    expect(JSON.stringify(done)).not.toContain('patientSnapshot');
+    expect(tx.order.update).toHaveBeenCalledWith({ where: { id: 'o1' }, data: { paymentStatus: 'REFUNDED' } });
+    await expect(service.complete('r1', 'MID-2', { actorId: 'admin', scope: 'PLATFORM' })).rejects.toMatchObject({ code: 'REFUND_ALREADY_DONE' });
   });
 });

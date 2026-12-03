@@ -7,6 +7,7 @@ import { toMoney } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService, type AuditSource } from '../audit/audit.service';
 import { LedgerService } from './ledger.service';
+import { queueRefundIfNeeded } from './refunds.service';
 
 const SNAP_URL = { sandbox: 'https://app.sandbox.midtrans.com/snap/v1/transactions', production: 'https://app.midtrans.com/snap/v1/transactions' } as const;
 
@@ -126,6 +127,8 @@ export class PaymentsService {
       if (next === 'PAID') {
         await tx.order.update({ where: { id: payment.orderId }, data: { paymentStatus: 'PAID' } });
         await this.ledger.settleOrder(tx, payment.orderId);
+        // The order may have been rejected, cancelled or expired before the money arrived.
+        await queueRefundIfNeeded(tx, payment.orderId);
         await this.audit.record(source, { event: 'PAYMENT_PAID', entityType: 'Order', entityId: payment.orderId, after: { gatewayOrderId: payment.gatewayOrderId, amount: payment.amount.toFixed(2) } }, tx);
       } else if (next !== 'PENDING') {
         const stillOpen = await tx.payment.count({ where: { orderId: payment.orderId, status: { in: ['PENDING', 'PAID'] } } });

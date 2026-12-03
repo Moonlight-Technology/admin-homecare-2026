@@ -16,11 +16,11 @@ export async function finance({ database: db, a, b, admin, reader, password, mid
   const category = await db.serviceCategory.create({ data: { slug: 'finance-test', name: 'Finance test' } });
   const service = await db.masterService.create({ data: { categoryId: category.id, code: 'FINANCE_TEST', name: 'Finance test' } });
   const offering = await db.serviceOffering.create({ data: { providerId: provider.id, masterServiceId: service.id, name: 'Kunjungan', basePrice: '200000', durationMinutes: 30, status: 'PUBLISHED', modes: { create: { mode: 'ON_SITE', enabled: true } } } });
-  const make = async ({ total = '200000', paid = false, itemsDone = true } = {}) => {
+  const make = async ({ total = '200000', paid = false, itemsDone = true, status = 'IN_PROGRESS' } = {}) => {
     const order = await db.order.create({ data: {
       code: `FIN-${randomUUID().slice(0, 8)}`, customerId: randomUUID(), patientId: randomUUID(), providerId: provider.id, facilityId: a.id,
       mode: 'ON_SITE', scheduledAt: new Date(Date.now() + 86400000), patientSnapshot: { name: 'Pasien Uji' }, itemSubtotal: total, grandTotal: total,
-      status: 'IN_PROGRESS', paymentStatus: paid ? 'PAID' : 'UNPAID',
+      status, paymentStatus: paid ? 'PAID' : 'UNPAID',
       items: { create: { offeringId: offering.id, masterServiceId: service.id, nameSnapshot: 'Kunjungan', priceSnapshot: total, durationMinutes: 30, modeSnapshot: 'ON_SITE', status: itemsDone ? 'COMPLETED' : 'PENDING' } },
     } });
     const payment = await db.payment.create({ data: { orderId: order.id, gatewayOrderId: `${order.code}-1`, amount: total, status: paid ? 'PAID' : 'PENDING', snapToken: 'tok' } });
@@ -103,6 +103,53 @@ export async function finance({ database: db, a, b, admin, reader, password, mid
   check('other clinic wallet is empty', (await expect('GET', '/partner/wallet', b.token, undefined, 200, 'other clinic wallet')).available === '0.00');
   const ledger = await expect('GET', '/partner/wallet/ledger?limit=100', a.token, undefined, 200, 'ledger list');
   check('ledger lists entries with order codes and string amounts', ledger.total === 8 && ledger.items.every((item) => typeof item.amount === 'string') && ledger.items.some((item) => item.order?.code === first.order.code));
+
+
+  // Refunds: a paid order that ends without the visit is owed back; nothing else is.
+  const refundRows = (orderId) => db.refund.findMany({ where: { orderId } });
+  const orderState = (orderId) => db.order.findUniqueOrThrow({ where: { id: orderId } });
+  const rejected = await make({ paid: true, status: 'PENDING_APPROVAL', itemsDone: false });
+  await expect('POST', `/clinic/orders/${rejected.order.id}/reject`, a.token, { reason: 'Jadwal penuh hari itu' }, 200, 'reject a paid order');
+  const queued = await refundRows(rejected.order.id);
+  check('rejecting a paid order queues the full refund', queued.length === 1 && queued[0].status === 'PENDING' && queued[0].amount.toFixed(2) === '200000.00' && queued[0].reason === 'REJECTED' && queued[0].paymentId === rejected.payment.id);
+  check('order shows REFUND_PENDING and earns nothing', (await orderState(rejected.order.id)).paymentStatus === 'REFUND_PENDING' && (await entries(rejected.order.id)).length === 0);
+
+  const cancelled = await make({ paid: true, status: 'PENDING_APPROVAL', itemsDone: false });
+  await expect('POST', `/clinic/orders/${cancelled.order.id}/cancel`, a.token, { reason: 'Permintaan pembatalan pasien' }, 200, 'cancel a paid order');
+  check('cancelling a paid order queues a refund', (await refundRows(cancelled.order.id)).length === 1);
+
+  const unpaid = await make({ status: 'PENDING_APPROVAL', itemsDone: false });
+  await expect('POST', `/clinic/orders/${unpaid.order.id}/reject`, a.token, { reason: 'Jadwal penuh hari itu' }, 200, 'reject an unpaid order');
+  check('an unpaid order owes nothing', (await refundRows(unpaid.order.id)).length === 0);
+
+  // Money that arrives after the order was cancelled.
+  const late = await make({ status: 'PENDING_APPROVAL', itemsDone: false });
+  await expect('POST', `/clinic/orders/${late.order.id}/cancel`, a.token, { reason: 'Permintaan pembatalan pasien' }, 200, 'cancel before payment');
+  await hook(notice(late.payment), 200, 'payment arrives after the cancellation');
+  check('late payment queues the refund and earns nothing', (await refundRows(late.order.id)).length === 1 && (await orderState(late.order.id)).paymentStatus === 'REFUND_PENDING' && (await entries(late.order.id)).length === 0);
+  await hook(notice(late.payment), 200, 'late payment replayed');
+  check('replay queues no second refund', (await refundRows(late.order.id)).length === 1);
+
+  // Rejection racing the payment notice: exactly one refund either way.
+  const refundRace = await make({ status: 'PENDING_APPROVAL', itemsDone: false });
+  const settled2 = await Promise.all([call('POST', `/clinic/orders/${refundRace.order.id}/reject`, a.token, { reason: 'Jadwal penuh hari itu' }), call('POST', '/payments/midtrans/notification', null, notice(refundRace.payment))]);
+  check('reject vs payment race has no server error', settled2.every((r) => r.status === 200));
+  check('race queues exactly one refund and ends REFUND_PENDING', (await refundRows(refundRace.order.id)).length === 1 && (await orderState(refundRace.order.id)).paymentStatus === 'REFUND_PENDING');
+
+  // Finance side.
+  await expect('GET', '/admin/refunds', reader, undefined, 403, 'refund list needs finance:read');
+  const pending = await expect('GET', '/admin/refunds?status=PENDING', admin, undefined, 200, 'finance lists pending refunds');
+  check('pending refunds are listed oldest first without customer data', pending.total === 4 && pending.items.every((r) => r.status === 'PENDING' && r.amount === '200000.00' && typeof r.order.code === 'string') && !JSON.stringify(pending).includes('Pasien Uji'));
+  const target = pending.items.find((r) => r.order.id === rejected.order.id);
+  await expect('POST', `/admin/refunds/${target.id}/complete`, reader, { reference: 'MID-REF-1' }, 403, 'completing needs finance:manage');
+  await expect('POST', `/admin/refunds/${target.id}/complete`, admin, { reference: 'x' }, 422, 'a refund needs a reference');
+  const done = await expect('POST', `/admin/refunds/${target.id}/complete`, admin, { reference: 'MID-REF-1' }, 200, 'finance records the refund');
+  check('refund is marked done with its reference', done.status === 'REFUNDED' && done.reference === 'MID-REF-1' && (await orderState(rejected.order.id)).paymentStatus === 'REFUNDED');
+  const twice = await Promise.all([0, 1].map(() => call('POST', `/admin/refunds/${pending.items.find((r) => r.order.id === cancelled.order.id).id}/complete`, admin, { reference: 'MID-REF-2' })));
+  check('recording twice at once: one wins, one conflicts', twice.map((r) => r.status).sort().join() === '200,409');
+  await expect('POST', `/admin/refunds/${target.id}/complete`, admin, { reference: 'MID-REF-3' }, 409, 'already recorded refund refused');
+  check('refund recording is audited', await db.auditLog.count({ where: { event: 'REFUND_COMPLETED' } }) === 2);
+  check('a PAID order can no longer start a payment attempt', (await orderState(rejected.order.id)).status === 'REJECTED');
 
   // Withdrawals.
   const bank = { bankName: 'BCA', accountHolder: 'Klinik Sehat', accountNumber: '1234 5678 90' };

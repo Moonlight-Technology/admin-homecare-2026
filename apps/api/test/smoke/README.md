@@ -129,7 +129,7 @@ generated `MIDTRANS_SERVER_KEY`, and the test signs Midtrans notifications with 
 creation (`POST /bookings/:code/payment`) is not covered here. It checks signature/amount verification, replays and late notices,
 completed-then-paid, paid-then-completed and complete-vs-webhook races (exactly one earning), failed payments, the commission
 snapshot per entry, wallet access (owner only), withdrawal rules (minimum, balance, one pending), concurrent requests and
-approve-vs-reject races, masked/encrypted bank accounts with an audited reveal, and that the wallet equals the ledger sum.
+approve-vs-reject races, refunds (queued for paid orders that are rejected, cancelled or expired, also when the payment arrives late and when it races the rejection), masked/encrypted bank accounts with an audited reveal, and that the wallet equals the ledger sum.
 
 ### Partner mobile API (focused real PostgreSQL + HTTP)
 

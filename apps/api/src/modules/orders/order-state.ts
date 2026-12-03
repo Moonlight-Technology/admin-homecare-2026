@@ -1,6 +1,7 @@
 import type { OrderItemStatus, OrderStatus } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { Db } from '../../prisma/prisma.service';
+import { queueRefundIfNeeded } from '../finance/refunds.service';
 
 /**
  * The one place order and item transitions are decided (spec §6). Clinic cancellation is pre-visit only;
@@ -49,6 +50,8 @@ export async function transitionOrder(
   const moved = await tx.order.updateMany({ where: { id: order.id, status: order.status, version: order.version }, data: { status: to, version: { increment: 1 }, ...data } });
   if (moved.count === 0) throw AppError.conflict('ORDER_STATE_CHANGED', 'The order changed in the meantime. Reload to see its latest status.');
   await tx.orderStatusHistory.create({ data: { orderId: order.id, previousStatus: order.status, newStatus: to, actorId, reason } });
+  // A customer who already paid for a visit that will not happen is owed the money back.
+  if (to === 'REJECTED' || to === 'CANCELLED' || to === 'EXPIRED') await queueRefundIfNeeded(tx, order.id);
 }
 
 /** Item progress, with the same conditional-update guarantee. NOT_PERFORMED needs a reason (also a DB check). */

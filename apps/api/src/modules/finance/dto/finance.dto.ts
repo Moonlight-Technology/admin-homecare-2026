@@ -36,6 +36,14 @@ export class RejectWithdrawalDto {
   @ApiProperty({ minLength: 5 }) @Transform(trim) @IsString() @MinLength(5) @MaxLength(500) reason: string;
 }
 
+export class CompleteRefundDto {
+  @ApiProperty({ description: 'Reference of the refund made in the Midtrans dashboard.' }) @Transform(trim) @IsString() @MinLength(3) @MaxLength(100) reference: string;
+}
+
+export class RefundQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ enum: ['PENDING', 'REFUNDED'] }) @IsOptional() @IsIn(['PENDING', 'REFUNDED']) status?: 'PENDING' | 'REFUNDED';
+}
+
 export class WithdrawalQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: ['PENDING', 'PAID', 'REJECTED'] }) @IsOptional() @IsIn(['PENDING', 'PAID', 'REJECTED']) status?: 'PENDING' | 'PAID' | 'REJECTED';
 }

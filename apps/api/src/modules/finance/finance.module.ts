@@ -4,12 +4,13 @@ import { AdminFinanceController, PartnerWalletController, PaymentsController } f
 import { FinanceSettingsService } from './finance-settings.service';
 import { LedgerService } from './ledger.service';
 import { PaymentsService } from './payments.service';
+import { RefundsService } from './refunds.service';
 import { WithdrawalsService } from './withdrawals.service';
 
 /** Payments (Midtrans), the partner wallet ledger, withdrawals and the commission setting. */
 @Module({
   controllers: [PartnerWalletController, AdminFinanceController, PaymentsController],
-  providers: [FinanceSettingsService, LedgerService, PaymentsService, WithdrawalsService, BookingKeyGuard],
+  providers: [FinanceSettingsService, LedgerService, PaymentsService, RefundsService, WithdrawalsService, BookingKeyGuard],
   exports: [LedgerService],
 })
 export class FinanceModule {}

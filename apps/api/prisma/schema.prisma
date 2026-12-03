@@ -147,6 +147,14 @@ enum PaymentStatus {
   UNPAID
   PAID
   FAILED
+  /// A paid order ended unfulfilled (rejected, cancelled, expired); the customer is owed the money back.
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  REFUNDED
 }
 
 enum PaymentAttemptStatus {
@@ -912,6 +920,7 @@ model Order {
   assignments   OrderAssignment[]
   statusHistory OrderStatusHistory[]
   payments      Payment[]
+  refund        Refund?
   ledgerEntries LedgerEntry[]
 
   @@index([providerId, status])
@@ -1121,7 +1130,8 @@ model Payment {
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds Refund[]
 
   @@index([orderId, status])
   @@map("payments")
@@ -1186,4 +1196,27 @@ model PlatformSetting {
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
   @@map("platform_settings")
+}
+
+/// Money owed back to the customer for a paid order that was rejected, cancelled or expired. Queued automatically
+/// (one per order); a finance user refunds it in the Midtrans dashboard and records the reference here. No refund
+/// API call is made by the system.
+model Refund {
+  id            String       @id @default(uuid()) @db.Uuid
+  orderId       String       @unique @db.Uuid
+  paymentId     String       @db.Uuid
+  amount        Decimal      @db.Decimal(14, 2)
+  /// The order status that caused it: REJECTED, CANCELLED or EXPIRED.
+  reason        String
+  status        RefundStatus @default(PENDING)
+  reference     String?
+  processedById String?      @db.Uuid
+  processedAt   DateTime?    @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@map("refunds")
 }

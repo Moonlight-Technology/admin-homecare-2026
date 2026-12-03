@@ -10,7 +10,10 @@ import { BookingsService, orderCode } from './bookings.service';
 import { canTransition, transitionItem, transitionOrder } from './order-state';
 import { assignmentStatusOf, maskName, maskPhone, OrdersService, visitMinutes } from './orders.service';
 import type { LedgerService } from '../finance/ledger.service';
+import { queueRefundIfNeeded } from '../finance/refunds.service';
 import type { OrderExpiryService } from './order-expiry.service';
+
+jest.mock('../finance/refunds.service', () => ({ ...jest.requireActual('../finance/refunds.service'), queueRefundIfNeeded: jest.fn(async () => false) }));
 
 const source = { actorId: 'staff-1', scope: 'FACILITY' as const };
 
@@ -32,6 +35,31 @@ describe('order state machine (spec §6)', () => {
     await transitionOrder(tx as never, { id: 'o1', status: 'PENDING_APPROVAL', version: 3 }, 'REJECTED', 'staff-1', 'Jadwal penuh', { rejectionReason: 'Jadwal penuh' });
     expect(writes[0]).toMatchObject({ where: { id: 'o1', status: 'PENDING_APPROVAL', version: 3 }, data: { status: 'REJECTED', version: { increment: 1 }, rejectionReason: 'Jadwal penuh' } });
     expect(writes[1]).toMatchObject({ data: { orderId: 'o1', previousStatus: 'PENDING_APPROVAL', newStatus: 'REJECTED', actorId: 'staff-1', reason: 'Jadwal penuh' } });
+  });
+
+  it('queues a refund only when an order ends without the visit', async () => {
+    const queue = jest.mocked(queueRefundIfNeeded);
+    type Status = 'PENDING_APPROVAL' | 'CONFIRMED' | 'IN_PROGRESS' | 'REJECTED' | 'CANCELLED' | 'EXPIRED' | 'COMPLETED' | 'NO_SHOW';
+    const move = async (from: Status, to: Status) => {
+      const tx = { order: { updateMany: jest.fn(async () => ({ count: 1 })) }, orderStatusHistory: { create: jest.fn() } };
+      await transitionOrder(tx as never, { id: 'o1', status: from, version: 0 }, to, 'u1', null);
+      return tx;
+    };
+    for (const [from, to] of [['PENDING_APPROVAL', 'REJECTED'], ['CONFIRMED', 'CANCELLED'], ['PENDING_APPROVAL', 'EXPIRED']] as const) {
+      queue.mockClear();
+      const tx = await move(from, to);
+      expect(queue).toHaveBeenCalledWith(tx, 'o1');
+    }
+    for (const [from, to] of [['PENDING_APPROVAL', 'CONFIRMED'], ['CONFIRMED', 'IN_PROGRESS'], ['IN_PROGRESS', 'COMPLETED'], ['CONFIRMED', 'NO_SHOW']] as const) {
+      queue.mockClear();
+      await move(from, to);
+      expect(queue).not.toHaveBeenCalled();
+    }
+    // A losing concurrent transition never queues anything.
+    queue.mockClear();
+    const lost = { order: { updateMany: jest.fn(async () => ({ count: 0 })) }, orderStatusHistory: { create: jest.fn() } };
+    await expect(transitionOrder(lost as never, { id: 'o1', status: 'PENDING_APPROVAL', version: 0 }, 'REJECTED', 'u1', 'x')).rejects.toBeDefined();
+    expect(queue).not.toHaveBeenCalled();
   });
 
   it('gives the losing concurrent transition a conflict and no history', async () => {

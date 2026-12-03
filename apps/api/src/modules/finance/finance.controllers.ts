@@ -9,10 +9,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { auditSource } from '../audit/audit.service';
 import { BookingKeyGuard } from '../orders/booking-key.guard';
 import { FACILITY_PERMISSIONS as CLINIC, PLATFORM_PERMISSIONS as PLATFORM } from '../users-access/permissions.catalog';
-import { ApproveWithdrawalDto, CreateWithdrawalDto, FinanceSettingsDto, RejectWithdrawalDto, WithdrawalQueryDto } from './dto/finance.dto';
+import { ApproveWithdrawalDto, CompleteRefundDto, CreateWithdrawalDto, FinanceSettingsDto, RefundQueryDto, RejectWithdrawalDto, WithdrawalQueryDto } from './dto/finance.dto';
 import { FinanceSettingsService } from './finance-settings.service';
 import { LedgerService } from './ledger.service';
 import { PaymentsService, type MidtransNotification } from './payments.service';
+import { RefundsService } from './refunds.service';
 import { WithdrawalsService } from './withdrawals.service';
 
 const clinicSource = (request: AuthenticatedRequest) => ({ ...auditSource(request, 'FACILITY'), actorId: request.auth!.userId });
@@ -76,6 +77,7 @@ export class AdminFinanceController {
   constructor(
     private readonly settings: FinanceSettingsService,
     private readonly withdrawals: WithdrawalsService,
+    private readonly refunds: RefundsService,
   ) {}
 
   @Get('finance/settings')
@@ -121,6 +123,21 @@ export class AdminFinanceController {
   @HttpCode(HttpStatus.OK)
   reject(@Param('id', ParseUUIDPipe) id: string, @Body() body: RejectWithdrawalDto, @Req() request: AuthenticatedRequest) {
     return this.withdrawals.reject(id, body.reason, platformSource(request));
+  }
+
+  @Get('refunds')
+  @ApiOperation({ summary: 'Refunds owed to customers', description: 'A paid order that was rejected, cancelled or expired queues a full refund (oldest first when filtering PENDING). Refund it in the Midtrans dashboard, then record it here.' })
+  @RequirePlatform(PLATFORM.financeRead)
+  listRefunds(@Query() query: RefundQueryDto) {
+    return this.refunds.list(query);
+  }
+
+  @Post('refunds/:id/complete')
+  @ApiOperation({ summary: 'Record that a refund was made', description: 'Stores the Midtrans reference and marks the order REFUNDED. 409 REFUND_ALREADY_DONE when repeated.' })
+  @RequirePlatform(PLATFORM.financeManage)
+  @HttpCode(HttpStatus.OK)
+  completeRefund(@Param('id', ParseUUIDPipe) id: string, @Body() body: CompleteRefundDto, @Req() request: AuthenticatedRequest) {
+    return this.refunds.complete(id, body.reference, platformSource(request));
   }
 }
 

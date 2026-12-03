@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **175 operasi**. Path sudah menyertakan prefix API.
+Total: **177 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -351,6 +351,8 @@ Total: **175 operasi**. Path sudah menyertakan prefix API.
 | POST | `/api/v1/admin/withdrawals/{id}/reveal` | finance:manage | — |
 | POST | `/api/v1/admin/withdrawals/{id}/approve` | finance:manage | ApproveWithdrawalDto |
 | POST | `/api/v1/admin/withdrawals/{id}/reject` | finance:manage | RejectWithdrawalDto |
+| GET | `/api/v1/admin/refunds` | finance:read | — |
+| POST | `/api/v1/admin/refunds/{id}/complete` | finance:manage | CompleteRefundDto |
 
 ## Payments
 
