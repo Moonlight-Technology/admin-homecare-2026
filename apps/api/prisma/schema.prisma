@@ -286,6 +286,236 @@ model OtpChallenge {
   @@map("otp_challenges")
 }
 
+// ─── Customers (patient app) ─────────────────────────────────────────────────
+// Customers are a separate identity from `User`: they never get memberships, roles or permissions, and their
+// access tokens (typ `customer-access`) are refused by every staff route.
+
+enum CustomerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Customer {
+  id              String         @id @default(uuid()) @db.Uuid
+  /// Normalised 628… number. Login identifier. Unique across customers.
+  phone           String         @unique
+  phoneVerifiedAt DateTime?      @db.Timestamptz(3)
+  email           String?        @unique
+  passwordHash    String
+  name            String
+  username        String?
+  birthDate       DateTime       @db.Date
+  placeOfBirth    String?
+  address         String
+  /// Deepest region (level 4); province, city and district follow from its parents. Empty only for a customer imported
+  /// from Laravel whose address could not be matched to a region; they pick one when they next edit their profile.
+  regionCode      String?
+  postalCode      String
+  status          CustomerStatus @default(ACTIVE)
+  /// `customers.id` in the Laravel backend. Kept for the data migration and for Firestore consultation rooms,
+  /// which store the old numeric id as `customerId`.
+  legacyId        Int?           @unique
+  lastLoginAt     DateTime?      @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  region        Region?                 @relation(fields: [regionCode], references: [code], onDelete: Restrict)
+  refreshTokens CustomerRefreshToken[]
+  otpChallenges CustomerOtpChallenge[]
+  patients      Patient[]
+  reviews       Review[]
+  legacyOrders  LegacyOrder[]
+  legacyBalance CustomerLegacyBalance?
+
+  @@index([regionCode])
+  @@map("customers")
+}
+
+/// Opaque refresh tokens for the customer app, stored hashed. Rotated on every use; a reused token revokes its family.
+model CustomerRefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  customerId String    @db.Uuid
+  familyId   String    @db.Uuid
+  tokenHash  String    @unique
+  deviceId   String?
+  deviceName String?
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  replacedBy String?   @db.Uuid
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([familyId])
+  @@map("customer_refresh_tokens")
+}
+
+/// SMS code for a signed-in customer. Same rules as `OtpChallenge`: keyed hash only, newest code wins, limited attempts.
+model CustomerOtpChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  customerId String     @db.Uuid
+  purpose    OtpPurpose
+  phone      String
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @db.Timestamptz(3)
+  consumedAt DateTime?  @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, purpose, createdAt])
+  @@map("customer_otp_challenges")
+}
+
+/// Someone a customer books for: themselves (`isSelf`, one per customer) or a person they enter. Only what the clinic
+/// needs to serve the visit; no clinical data. Orders keep their own snapshot, so editing a patient never rewrites history.
+model Patient {
+  id         String    @id @default(uuid()) @db.Uuid
+  customerId String    @db.Uuid
+  name       String
+  phone      String?
+  sex        Gender?
+  birthDate  DateTime? @db.Date
+  isSelf     Boolean   @default(false)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("patients")
+}
+
+// ─── Imported from Laravel ───────────────────────────────────────────────────
+
+/// A finished order from the Laravel backend, kept as a read-only record so the customer still sees their history.
+/// It is not a NestJS order: the clinic or practitioner it belonged to was not migrated one to one, so only what the
+/// customer saw is kept (names, items, totals, date), never anything to act on.
+model LegacyOrder {
+  id           String   @id @default(uuid()) @db.Uuid
+  customerId   String   @db.Uuid
+  /// `orders.id` in Laravel; makes the import safe to repeat.
+  legacyId     Int      @unique
+  /// The Laravel invoice number.
+  code         String   @unique
+  /// Laravel status: `complete`, `cancel` or `cancel-by-user`. Open orders are not imported.
+  legacyStatus String
+  /// complete, in practice homecare, ots or consultation (Laravel `service_type`).
+  serviceType  String?
+  scheduledAt  DateTime @db.Timestamptz(3)
+  /// Name of the hospital or doctor the order was for.
+  partnerName  String?
+  patientName  String
+  items        Json
+  totalOrder   Decimal  @db.Decimal(14, 2)
+  discount     Decimal  @default(0) @db.Decimal(14, 2)
+  latitude     Decimal? @db.Decimal(9, 6)
+  longitude    Decimal? @db.Decimal(9, 6)
+  reviewRating Int?
+  reviewNotes  String?
+  createdAt    DateTime @db.Timestamptz(3)
+  importedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@map("legacy_orders")
+}
+
+/// What the Laravel customer wallet held at import (plan C2): locked until the customer withdraws it once. Nothing
+/// is credited to it any more; new refunds go back to the payment method.
+model CustomerLegacyBalance {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @unique @db.Uuid
+  amount     Decimal  @db.Decimal(14, 2)
+  /// LOCKED until it is paid out or written off by finance.
+  status     String   @default("LOCKED")
+  importedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_legacy_balances")
+}
+
+// ─── Vouchers ────────────────────────────────────────────────────────────────
+// Read side only for now. Who funds a discount, quotas and per-customer limits are open (plan C3) and arrive with
+// redemption at booking.
+
+enum VoucherType {
+  AMOUNT
+  PERCENTAGE
+}
+
+model Voucher {
+  id           String      @id @default(uuid()) @db.Uuid
+  /// Stored upper-case; customers type it.
+  code         String      @unique
+  name         String
+  type         VoucherType
+  /// Rupiah for AMOUNT, percent (0-100) for PERCENTAGE.
+  value        Decimal     @db.Decimal(14, 2)
+  /// Cap for a PERCENTAGE discount.
+  maxDiscount  Decimal?    @db.Decimal(14, 2)
+  minimumOrder Decimal?    @db.Decimal(14, 2)
+  validFrom    DateTime?   @db.Timestamptz(3)
+  expiresAt    DateTime    @db.Timestamptz(3)
+  active       Boolean     @default(true)
+  /// `vouchers.id` in the Laravel backend, for the data migration.
+  legacyId     Int?        @unique
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+
+  redemptions VoucherRedemption[]
+
+  @@index([active, expiresAt])
+  @@map("vouchers")
+}
+
+/// One use of a voucher, tied to the order it discounted. Quotas and per-customer limits are not decided (plan C3), so
+/// nothing is enforced from this table yet; it records who used what so a limit can be added later.
+model VoucherRedemption {
+  id         String   @id @default(uuid()) @db.Uuid
+  voucherId  String   @db.Uuid
+  customerId String   @db.Uuid
+  orderId    String   @unique @db.Uuid
+  /// The discount the voucher gave on that order.
+  discount   Decimal  @db.Decimal(14, 2)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([voucherId])
+  @@index([customerId])
+  @@map("voucher_redemptions")
+}
+
+// ─── Reviews ─────────────────────────────────────────────────────────────────
+
+/// A customer's rating of a completed order: one per order, 1 to 5 (checked in migration SQL).
+model Review {
+  id         String   @id @default(uuid()) @db.Uuid
+  orderId    String   @unique @db.Uuid
+  customerId String   @db.Uuid
+  providerId String   @db.Uuid
+  /// Set for clinic orders, so a clinic's rating is one grouped query.
+  facilityId String?  @db.Uuid
+  rating     Int
+  notes      String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([facilityId, createdAt])
+  @@index([providerId])
+  @@map("reviews")
+}
+
 /// One-time, time-limited account tokens (password reset, invitation), stored hashed (AC-SEC-01).
 model PasswordResetToken {
   id        String              @id @default(uuid()) @db.Uuid
@@ -483,8 +713,9 @@ model Region {
   parentCode String?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
-  parent   Region?  @relation("RegionHierarchy", fields: [parentCode], references: [code], onDelete: Restrict)
-  children Region[] @relation("RegionHierarchy")
+  parent    Region?    @relation("RegionHierarchy", fields: [parentCode], references: [code], onDelete: Restrict)
+  children  Region[]   @relation("RegionHierarchy")
+  customers Customer[]
 
   @@index([parentCode])
   @@index([level])
@@ -892,9 +1123,15 @@ model Order {
   currency               String           @default("IDR")
   itemSubtotal           Decimal          @db.Decimal(14, 2)
   feeTotal               Decimal          @default(0) @db.Decimal(14, 2)
+  /// Voucher discount, borne by the platform (plan C3): the clinic still earns itemSubtotal + feeTotal.
+  discountTotal          Decimal          @default(0) @db.Decimal(14, 2)
+  /// itemSubtotal + feeTotal - discountTotal: what the customer pays.
   grandTotal             Decimal          @db.Decimal(14, 2)
+  voucherSnapshot        Json?
   status                 OrderStatus      @default(PENDING_APPROVAL)
   paymentStatus          PaymentStatus    @default(NOT_CONFIGURED)
+  /// When the first payment for this order settled; starts the approval clock in `after_payment` expiry mode.
+  paidAt                 DateTime?        @db.Timestamptz(3)
   assignmentStatus       AssignmentStatus @default(UNASSIGNED)
   rejectionReason        String?
   /// Homecare travel progress (partner app). Last location is a live position only, not a track history.
@@ -922,9 +1159,12 @@ model Order {
   payments      Payment[]
   refund        Refund?
   ledgerEntries LedgerEntry[]
+  voucherRedemption VoucherRedemption?
+  review            Review?
 
   @@index([providerId, status])
   @@index([facilityId, status])
+  @@index([customerId, createdAt])
   @@index([scheduledAt])
   @@index([status])
   @@map("orders")

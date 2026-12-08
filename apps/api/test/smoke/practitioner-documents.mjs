@@ -104,8 +104,10 @@ try {
     SEED_SUPER_ADMIN_EMAIL: '', SEED_SUPER_ADMIN_PASSWORD: '',
     OTP_DEV_ECHO: 'true', MIDTRANS_SERVER_KEY: midtransKey, NOTIFICATIONS_ENABLED: 'false', NOTIFICATIONS_EMAIL_ENABLED: 'false', NOTIFICATIONS_SMS_ENABLED: 'false', NOTIFICATIONS_MODE: 'dry-run',
     // Test policy only; never inherit or edit the operational expiry setting.
-    ORDER_APPROVAL_EXPIRY_MODE: process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? 'after_creation' : 'off',
-    ORDER_APPROVAL_EXPIRY_MINUTES: process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? '60' : '0',
+    // The customer-orders scenario runs pay-first with the approval clock counted from payment (1 minute).
+    ORDER_PAYMENT_MODE: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? 'pay_first' : 'any',
+    ORDER_APPROVAL_EXPIRY_MODE: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? 'after_payment' : process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? 'after_creation' : 'off',
+    ORDER_APPROVAL_EXPIRY_MINUTES: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? '1' : process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? '60' : '0',
   };
   stage = 'migrations';
   await command(['node_modules/prisma/build/index.js', 'migrate', 'deploy'], env);
@@ -187,7 +189,22 @@ try {
     const { partnerApi } = await import('./partner-api.mjs');
     await partnerApi({ database, a, b, admin, password, facilityTypeId: facilityType.id, capabilityId: capability.id, expect, call, check });
   }
-  if (process.env.SMOKE_ONLY_PARTNER !== '1' && process.env.SMOKE_ONLY_FINANCE !== '1' && process.env.SMOKE_ONLY_FACILITY_MEDIA !== '1' && process.env.SMOKE_ONLY_ORDER_CANCELLATION !== '1' && process.env.SMOKE_ONLY_ORDER_NO_SHOW !== '1' && process.env.SMOKE_ONLY_ORDER_RESCHEDULE !== '1') {
+  if (process.env.SMOKE_ONLY_CUSTOMER === '1' || process.env.SMOKE_INCLUDE_CUSTOMER === '1') {
+    stage = 'HTTP customer API checks';
+    const { customerApi } = await import('./customer-api.mjs');
+    await customerApi({ database, a, admin, password, expect, call, check });
+  }
+  if (process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' || process.env.SMOKE_INCLUDE_CUSTOMER_ORDERS === '1') {
+    stage = 'HTTP customer orders checks';
+    const { customerOrders } = await import('./customer-orders.mjs');
+    await customerOrders({ database, a, password, midtransKey, expect, call, check });
+  }
+  if (process.env.SMOKE_ONLY_ETL === '1' || process.env.SMOKE_INCLUDE_ETL === '1') {
+    stage = 'HTTP customer import checks';
+    const { customerEtl } = await import('./customer-etl.mjs');
+    await customerEtl({ database, expect, call, check });
+  }
+  if (process.env.SMOKE_ONLY_ETL !== '1' && process.env.SMOKE_ONLY_CUSTOMER_ORDERS !== '1' && process.env.SMOKE_ONLY_CUSTOMER !== '1' && process.env.SMOKE_ONLY_PARTNER !== '1' && process.env.SMOKE_ONLY_FINANCE !== '1' && process.env.SMOKE_ONLY_FACILITY_MEDIA !== '1' && process.env.SMOKE_ONLY_ORDER_CANCELLATION !== '1' && process.env.SMOKE_ONLY_ORDER_NO_SHOW !== '1' && process.env.SMOKE_ONLY_ORDER_RESCHEDULE !== '1') {
   const state = await expect('GET', `${path}/documents`, a.token, undefined, 200, 'creator clinic reads document metadata');
   check('STR and SIP are masked and editable', state.credentials.length === 2 && state.editable && !JSON.stringify(state).includes(registration.credentials[0].number));
   const str = state.credentials.find((credential) => credential.credentialType === 'STR').id;

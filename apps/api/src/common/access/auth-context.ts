@@ -21,4 +21,12 @@ export type AuthContext = {
   facility: FacilityScope | null;
 };
 
-export type AuthenticatedRequest = Request & { requestId?: string; auth?: AuthContext };
+/** A signed-in patient-app customer, reloaded from the database on every request. Customers have no roles or permissions. */
+export type CustomerContext = {
+  customerId: string;
+  phone: string;
+  name: string;
+  phoneVerified: boolean;
+};
+
+export type AuthenticatedRequest = Request & { requestId?: string; auth?: AuthContext; customer?: CustomerContext };

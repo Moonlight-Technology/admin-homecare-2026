@@ -27,6 +27,13 @@ const activeUser = {
 };
 
 describe('AuthContextService', () => {
+  it('refuses a customer access token on staff routes, without loading a user', async () => {
+    const prisma = { user: { findUnique: jest.fn(async () => activeUser) } } as unknown as PrismaService;
+    const jwt = { verifyAsync: jest.fn(async () => ({ sub: 'c1', typ: 'customer-access' })) } as unknown as JwtService;
+    await expect(new AuthContextService(jwt, prisma).fromAccessToken('t')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
   it('acts for the first facility membership by default', async () => {
     const auth = await serviceWith(activeUser).load('u1');
     expect(auth.facility?.facilityId).toBe('facility-a');

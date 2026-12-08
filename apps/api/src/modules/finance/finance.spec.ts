@@ -122,7 +122,7 @@ describe('payment notifications', () => {
 });
 
 describe('settling an order', () => {
-  const order = { id: 'o1', providerId: 'pr1', status: 'COMPLETED', paymentStatus: 'PAID', grandTotal: new Prisma.Decimal('200000.00'), currency: 'IDR' };
+  const order = { id: 'o1', providerId: 'pr1', status: 'COMPLETED', paymentStatus: 'PAID', itemSubtotal: new Prisma.Decimal('200000.00'), feeTotal: new Prisma.Decimal('0.00'), grandTotal: new Prisma.Decimal('200000.00'), currency: 'IDR' };
 
   function setup(overrides: Record<string, unknown> = {}, earned = 0) {
     const db = {
@@ -133,6 +133,16 @@ describe('settling an order', () => {
     const ledger = new LedgerService({} as never, new FinanceSettingsService({} as never, {} as never));
     return { db, ledger };
   }
+
+  it('credits and charges commission on the services and visit fee before a voucher (the platform bears the discount)', async () => {
+    const { db, ledger } = setup({ itemSubtotal: new Prisma.Decimal('200000.00'), feeTotal: new Prisma.Decimal('25000.00'), grandTotal: new Prisma.Decimal('205000.00') });
+    await expect(ledger.settleOrder(db as never, 'o1')).resolves.toBe(true);
+    const calls = db.ledgerEntry.createMany.mock.calls as unknown as Array<[{ data: Array<{ type: string; amount: Prisma.Decimal; meta: Record<string, string> }> }]>;
+    const { data } = calls[0]![0];
+    expect(data.find((entry) => entry.type === 'EARNING')!.amount.toFixed(2)).toBe('225000.00');
+    expect(data.find((entry) => entry.type === 'COMMISSION')!.amount.toFixed(2)).toBe('-28125.00');
+    expect(data.find((entry) => entry.type === 'EARNING')!.meta).toMatchObject({ grandTotal: '205000.00', discount: '20000.00' });
+  });
 
   it('writes the earning and the negative commission once the order is completed and paid', async () => {
     const { db, ledger } = setup();

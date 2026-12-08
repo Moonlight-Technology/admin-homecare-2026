@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma, type AssignmentStatus } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
+import { maskName, maskPhone } from '../../common/mask';
+import { CLINIC_VISIBLE, isPayFirst } from '../../common/order-policy';
 import { paginate, skipTake } from '../../common/dto/pagination.dto';
 import { PrismaService, type Db } from '../../prisma/prisma.service';
 import { AuditService, type AuditSource } from '../audit/audit.service';
@@ -36,9 +39,7 @@ export function assignmentStatusOf(items: Array<{ id: string }>, assignments: Ar
   return items.every((item) => covered.has(item.id)) ? 'ASSIGNED' : 'PARTIALLY_ASSIGNED';
 }
 
-/** "Siti Rahma" → "Si** Ra***"; platform views see who booked, not the full identity (spec §8). */
-export const maskName = (name: string) => name.split(/\s+/).filter(Boolean).map((part) => `${part.slice(0, 2)}${'*'.repeat(Math.max(1, part.length - 2))}`).join(' ');
-export const maskPhone = (phone: string | null) => (phone ? `${phone.replace(/\D/g, '').slice(0, 4)}****${phone.replace(/\D/g, '').slice(-3)}` : null);
+export { maskName, maskPhone };
 
 const overlaps = (aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) => aStart < bEnd && bStart < aEnd;
 
@@ -55,6 +56,7 @@ export class OrdersService {
     private readonly outbox: OutboxService,
     private readonly expiry: OrderExpiryService,
     private readonly ledger: LedgerService,
+    private readonly config?: ConfigService,
   ) {}
 
   // ─── Reads ─────────────────────────────────────────────────────────────────
@@ -70,6 +72,9 @@ export class OrdersService {
       ...(query.from || query.to ? { scheduledAt: { ...(query.from ? { gte: localToUtc(query.from, 0, timezone) } : {}), ...(query.to ? { lt: localToUtc(addDays(query.to, 1), 0, timezone) } : {}) } } : {}),
       ...(query.search ? { code: { contains: query.search.trim().toUpperCase() } } : {}),
     };
+    // pay_first: a clinic only sees pending orders that are paid. Platform views are not narrowed.
+    const visible = facilityId && isPayFirst(this.config) ? CLINIC_VISIBLE : null;
+    if (visible) where.AND = [visible];
     // The approval inbox reads soonest visit first; other views newest booking first.
     const orderBy: Prisma.OrderOrderByWithRelationInput = query.status === 'PENDING_APPROVAL' ? { scheduledAt: 'asc' } : { createdAt: query.sortOrder };
     const [items, total, counts] = await Promise.all([
@@ -80,7 +85,7 @@ export class OrdersService {
         select: { id: true, code: true, status: true, visitStage: true, assignmentStatus: true, paymentStatus: true, mode: true, scheduledAt: true, timezone: true, grandTotal: true, currency: true, createdAt: true, patientSnapshot: true, facility: { select: { id: true, displayName: true } }, items: { select: { nameSnapshot: true, quantity: true, durationMinutes: true } } },
       }),
       this.prisma.order.count({ where }),
-      this.prisma.order.groupBy({ by: ['status'], where: facilityId ? { facilityId } : query.facilityId ? { facilityId: query.facilityId } : {}, _count: { _all: true } }),
+      this.prisma.order.groupBy({ by: ['status'], where: { ...(facilityId ? { facilityId } : query.facilityId ? { facilityId: query.facilityId } : {}), ...(visible ? { AND: [visible] } : {}) }, _count: { _all: true } }),
     ]);
     return {
       ...paginate(items.map(({ patientSnapshot, items: lines, ...order }) => ({
@@ -348,7 +353,7 @@ export class OrdersService {
 
   /** Orders of another clinic answer 404, never 403 (AC-ORD-07). */
   private async owned(facilityId: string, id: string) {
-    const order = await this.prisma.order.findFirst({ where: { id, facilityId }, include: orderDetailInclude });
+    const order = await this.prisma.order.findFirst({ where: { id, facilityId, ...(isPayFirst(this.config) ? { AND: [CLINIC_VISIBLE] } : {}) }, include: orderDetailInclude });
     if (!order) throw AppError.notFound();
     return order;
   }

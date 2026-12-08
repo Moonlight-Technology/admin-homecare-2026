@@ -68,3 +68,6 @@ export class PublicFacilityQueryDto extends PaginationQueryDto {
 export class PublicOfferingQueryDto {
   @ApiPropertyOptional({ enum: FULFILLMENT_MODES }) @IsOptional() @IsIn(FULFILLMENT_MODES) mode?: FulfillmentModeName;
 }
+
+/** `GET public/facilities/:id/reviews`: newest first. */
+export class PublicReviewsQueryDto extends PaginationQueryDto {}

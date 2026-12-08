@@ -19,6 +19,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
+    "etl:laravel": "node --env-file=.env --import tsx src/etl/etl.ts",
     "openapi:export": "nest build && node dist/openapi-export.js"
   },
   "dependencies": {
@@ -32,6 +33,7 @@
     "@nestjs/throttler": "^6.0.0",
     "@prisma/client": "^6.0.0",
     "argon2": "^0.41.0",
+    "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "cloudinary": "^2.11.0",

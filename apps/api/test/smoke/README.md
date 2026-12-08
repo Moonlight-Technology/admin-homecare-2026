@@ -140,3 +140,48 @@ Set `$env:SMOKE_ONLY_PARTNER = '1'` (or `SMOKE_INCLUDE_PARTNER` to add it to a f
 detection, logout, `partner/me`, profile and open/closed switch with audit, OTP (cooldown, wrong code, replay, cross-user),
 and the homecare visit (unassigned and on-site refusals, concurrent depart, location, photo upload, arrive, stage
 filters, cross-clinic 404s). Keep it under 5 partner logins per minute (route throttle).
+
+## Customer app API (isolated PostgreSQL + real HTTP)
+
+```powershell
+$env:SMOKE_ALLOW_ISOLATED_SCHEMA = '1'
+$env:SMOKE_ONLY_CUSTOMER = '1'
+node --env-file=.env test/smoke/practitioner-documents.mjs
+```
+
+Same isolated-schema runner as above (random schema, migrations applied only there, disposable API, dev-echo OTP, no real SMS).
+`customer-api.mjs` covers regions (public lookup), register, duplicate phone/email, phone login in `08…`/`+62…` forms, the SMS
+check, single-use refresh with reuse detection, logout, profile update, changing the number only after a verified code,
+suspension taking effect at once, and token isolation (customer tokens refused on staff and partner routes, and the other way
+round). Login, register and OTP sends are limited to 5 per minute and a new code needs a 60 s gap, so the scenario pauses
+once for 61 s. Last run 2026-12-08 against a throwaway schema on the configured dev database: 71 checks passed and the schema was removed.
+
+## Customer orders (isolated PostgreSQL + real HTTP)
+
+```powershell
+$env:SMOKE_ALLOW_ISOLATED_SCHEMA = '1'
+$env:SMOKE_ONLY_CUSTOMER_ORDERS = '1'
+node --env-file=.env test/smoke/practitioner-documents.mjs
+```
+
+The runner starts its disposable API with `ORDER_PAYMENT_MODE=pay_first` and `ORDER_APPROVAL_EXPIRY_MODE=after_payment`
+(1 minute) for this scenario only. `customer-orders.mjs` covers booking rules and idempotency, the clinic not seeing unpaid
+orders, payment (open attempts are reused, so Midtrans is not called; notifications are signed locally), the clinic being
+told once at payment, approval ending the customer's right to cancel, tracking, cancelling a paid and an unpaid order with
+the refund, homecare visit fee and address, booking for someone else, and expiry counted from payment through the real
+worker (the scenario waits up to about 80 s). From 2026-12-11 it also covers vouchers (discount on services only, minimums, expired and switched-off codes, one redemption per order, earning and commission before the discount) and reviews (one per completed order, clinic rating and masked public reviews). Last run 2026-12-11: 120 checks passed and the schema was removed.
+
+## Import from Laravel (isolated PostgreSQL + real HTTP)
+
+```powershell
+$env:SMOKE_ALLOW_ISOLATED_SCHEMA = '1'
+$env:SMOKE_ONLY_ETL = '1'
+node --env-file=.env test/smoke/practitioner-documents.mjs
+```
+
+Runs `src/etl` (built into `dist/etl`, so run `nest build` first) against the throwaway schema with synthetic Laravel rows, then
+proves over HTTP that an imported customer can use the app: a dry run writes nothing, apply creates the customer, finished
+orders, voucher and locked balance, a second run changes nothing, the old bcrypt password signs in and is replaced by Argon2id,
+old orders are readable only by their owner, and the imported voucher is offered. Last run 2026-12-12: 39 checks passed. The
+shared dev database can be slow to wake; if a run dies with `P1001`, `P2024` or a 503 at the fixtures step, repeat it.
+

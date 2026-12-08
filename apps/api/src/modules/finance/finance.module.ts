@@ -11,6 +11,6 @@ import { WithdrawalsService } from './withdrawals.service';
 @Module({
   controllers: [PartnerWalletController, AdminFinanceController, PaymentsController],
   providers: [FinanceSettingsService, LedgerService, PaymentsService, RefundsService, WithdrawalsService, BookingKeyGuard],
-  exports: [LedgerService],
+  exports: [LedgerService, PaymentsService],
 })
 export class FinanceModule {}

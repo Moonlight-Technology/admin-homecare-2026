@@ -66,6 +66,7 @@ export class CreateBookingDto {
   @ApiProperty({ example: '2026-12-01T01:00:00.000Z', description: 'Slot start from GET /public/facilities/:id/slots.' }) @IsDateString({ strict: true }) scheduledAt: string;
   @ApiProperty({ type: [BookingItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => BookingItemDto) items: BookingItemDto[];
   @ApiPropertyOptional({ type: BookingAddressDto, description: 'Required for HOMECARE.' }) @IsOptional() @ValidateNested() @Type(() => BookingAddressDto) address?: BookingAddressDto;
+  @ApiPropertyOptional({ example: 'HEMAT10', description: 'A live voucher code. The discount is taken off the services (not the visit fee) and the platform bears it.' }) @IsOptional() @Transform(trim) @Matches(/^[A-Za-z0-9_-]{3,30}$/, { message: 'voucherCode must be 3-30 letters, digits, dash or underscore' }) voucherCode?: string;
 }
 
 export const ORDER_STATUSES = ['PENDING_APPROVAL', 'CONFIRMED', 'REJECTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'NO_SHOW'] as const;

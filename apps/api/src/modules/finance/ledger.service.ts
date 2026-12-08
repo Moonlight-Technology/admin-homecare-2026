@@ -21,15 +21,18 @@ export class LedgerService {
    * and from concurrent requests: the unique (order, type) key makes the second attempt a no-op.
    */
   async settleOrder(db: Db, orderId: string): Promise<boolean> {
-    const order = await db.order.findUnique({ where: { id: orderId }, select: { id: true, providerId: true, status: true, paymentStatus: true, grandTotal: true, currency: true } });
+    const order = await db.order.findUnique({ where: { id: orderId }, select: { id: true, providerId: true, status: true, paymentStatus: true, itemSubtotal: true, feeTotal: true, grandTotal: true, currency: true } });
     if (!order || order.status !== 'COMPLETED' || order.paymentStatus !== 'PAID') return false;
     if (await db.ledgerEntry.count({ where: { orderId, type: 'EARNING' } })) return false;
     const { commissionPercent } = await this.settings.get(db);
-    const commission = commissionFor(order.grandTotal, commissionPercent);
+    // A voucher is borne by the platform (plan C3): the clinic earns, and commission is taken on, the services plus the
+    // visit fee before any discount. Without a voucher this equals the grand total.
+    const gross = toMoney(order.itemSubtotal).plus(toMoney(order.feeTotal));
+    const commission = commissionFor(gross, commissionPercent);
     const created = await db.ledgerEntry.createMany({
       skipDuplicates: true,
       data: [
-        { providerId: order.providerId, orderId, type: 'EARNING', amount: toMoney(order.grandTotal), currency: order.currency, meta: { grandTotal: order.grandTotal.toFixed(2) } },
+        { providerId: order.providerId, orderId, type: 'EARNING', amount: gross, currency: order.currency, meta: { grandTotal: order.grandTotal.toFixed(2), discount: gross.minus(toMoney(order.grandTotal)).toFixed(2) } },
         { providerId: order.providerId, orderId, type: 'COMMISSION', amount: commission.negated(), currency: order.currency, meta: { commissionPercent } },
       ],
     });

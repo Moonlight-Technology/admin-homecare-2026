@@ -10,7 +10,7 @@ import { approvalDeadline, OrderExpiryService, type ExpiryPolicy } from './order
 jest.mock('../finance/refunds.service', () => ({ ...jest.requireActual('../finance/refunds.service'), queueRefundIfNeeded: jest.fn(async () => false) }));
 
 const now = new Date('2026-12-01T03:00:00Z');
-const order = { id: 'o1', code: 'NK-TEST', facilityId: 'f1', customerId: 'c1', status: 'PENDING_APPROVAL' as const, version: 0, createdAt: new Date('2026-12-01T01:00:00Z'), scheduledAt: new Date('2026-12-01T08:00:00Z'), slotId: null };
+const order = { id: 'o1', code: 'NK-TEST', facilityId: 'f1', customerId: 'c1', status: 'PENDING_APPROVAL' as const, version: 0, createdAt: new Date('2026-12-01T01:00:00Z'), paidAt: null as Date | null, scheduledAt: new Date('2026-12-01T08:00:00Z'), slotId: null };
 function setup(policy: ExpiryPolicy = { mode: 'after_creation', minutes: 120 }) {
   const tx = { order: { findMany: jest.fn(async () => [order]), updateMany: jest.fn(async () => ({ count: 1 })), update: jest.fn() }, orderStatusHistory: { create: jest.fn() }, orderAssignment: { updateMany: jest.fn() }, $transaction: jest.fn() };
   tx.$transaction.mockImplementation((work: (db: unknown) => unknown) => work(tx));
@@ -37,6 +37,32 @@ describe('approval expiry policy', () => {
     expect(service.isDue(order, new Date(now.getTime() - 1))).toBe(false);
     expect(service.isDue(order, now)).toBe(true);
     expect(setup({ mode: 'at_visit', minutes: 0 }).service.isDue(order, now)).toBe(false);
+  });
+
+  it('after_payment counts from the moment the payment settled, and never expires an unpaid order', () => {
+    const policy: ExpiryPolicy = { mode: 'after_payment', minutes: 60 };
+    const paid = { ...order, paidAt: new Date('2026-12-01T02:30:00Z') };
+    expect(approvalDeadline(order, policy)).toBeNull();
+    expect(approvalDeadline(paid, policy)).toEqual(new Date('2026-12-01T03:30:00Z'));
+    const { service } = setup(policy);
+    expect(service.isDue(order, now)).toBe(false);
+    expect(service.isDue(paid, new Date('2026-12-01T03:29:59Z'))).toBe(false);
+    expect(service.isDue(paid, new Date('2026-12-01T03:30:00Z'))).toBe(true);
+  });
+
+  it('after_payment only sweeps orders that were paid before the cutoff', async () => {
+    const { service, tx } = setup({ mode: 'after_payment', minutes: 60 });
+    await service.runOnce(now);
+    expect(tx.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: 'PENDING_APPROVAL', paidAt: { lte: new Date('2026-12-01T02:00:00Z') } } }));
+  });
+
+  it('validates the payment and expiry settings', () => {
+    const base = { DATABASE_URL: 'postgresql://test', WEB_ORIGIN: 'http://web', API_PUBLIC_URL: 'http://api', JWT_ACCESS_SECRET: 'a'.repeat(32), STORAGE_SIGNING_SECRET: 'b'.repeat(32), CREDENTIAL_ENCRYPTION_KEY: 'c'.repeat(32) };
+    expect(validateEnv(base).ORDER_PAYMENT_MODE).toBe('any');
+    expect(validateEnv({ ...base, ORDER_PAYMENT_MODE: 'pay_first' }).ORDER_PAYMENT_MODE).toBe('pay_first');
+    expect(() => validateEnv({ ...base, ORDER_PAYMENT_MODE: 'later' })).toThrow('ORDER_PAYMENT_MODE');
+    expect(() => validateEnv({ ...base, ORDER_APPROVAL_EXPIRY_MODE: 'after_payment', ORDER_APPROVAL_EXPIRY_MINUTES: '0' })).toThrow('ORDER_APPROVAL_EXPIRY_MINUTES');
+    expect(validateEnv({ ...base, ORDER_APPROVAL_EXPIRY_MODE: 'after_payment', ORDER_APPROVAL_EXPIRY_MINUTES: '60' }).ORDER_APPROVAL_EXPIRY_MODE).toBe('after_payment');
   });
 
   it.each(['CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED', 'NO_SHOW'] as const)('never expires %s', async (status) => {

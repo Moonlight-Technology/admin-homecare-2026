@@ -2,7 +2,7 @@ import { applyDecorators, createParamDecorator, ExecutionContext, SetMetadata } 
 import { ApiBearerAuth, ApiExtension, ApiHeader } from '@nestjs/swagger';
 import { AppError } from '../errors/app-error';
 import type { FacilityPermission, PlatformPermission } from '../../modules/users-access/permissions.catalog';
-import type { AuthContext, AuthenticatedRequest, FacilityScope } from './auth-context';
+import type { AuthContext, AuthenticatedRequest, CustomerContext, FacilityScope } from './auth-context';
 
 export const ACCESS_KEY = 'nakes:access';
 
@@ -11,7 +11,8 @@ export type AccessRule =
   | { kind: 'public' }
   | { kind: 'authenticated' }
   | { kind: 'platform'; permissions: PlatformPermission[] }
-  | { kind: 'facility'; permissions: FacilityPermission[] };
+  | { kind: 'facility'; permissions: FacilityPermission[] }
+  | { kind: 'customer'; requireVerifiedPhone: boolean };
 
 /** No login needed (login, refresh, health, public catalog). */
 export const Public = () => applyDecorators(
@@ -42,6 +43,22 @@ export const RequireFacility = (...permissions: FacilityPermission[]) =>
     ApiExtension('x-access', { kind: 'facility', permissions }),
     ApiHeader({ name: 'X-Facility-Id', required: false, description: 'Select a facility from the caller’s active memberships. When omitted, the earliest active facility membership is selected.' }),
   );
+
+/**
+ * Patient-app routes. Accepts only a customer access token (staff tokens are refused). With
+ * `requireVerifiedPhone` the customer must also have passed the SMS check; routes that let a new customer
+ * verify their number or read their own profile leave it off.
+ */
+export const RequireCustomer = (options: { requireVerifiedPhone?: boolean } = {}) => {
+  const rule = { kind: 'customer', requireVerifiedPhone: options.requireVerifiedPhone ?? false } satisfies AccessRule;
+  return applyDecorators(SetMetadata(ACCESS_KEY, rule), ApiBearerAuth(), ApiExtension('x-access', rule));
+};
+
+export const CurrentCustomer = createParamDecorator((_: unknown, context: ExecutionContext): CustomerContext => {
+  const customer = context.switchToHttp().getRequest<AuthenticatedRequest>().customer;
+  if (!customer) throw AppError.unauthorized();
+  return customer;
+});
 
 export const CurrentAuth = createParamDecorator((_: unknown, context: ExecutionContext): AuthContext => {
   const auth = context.switchToHttp().getRequest<AuthenticatedRequest>().auth;

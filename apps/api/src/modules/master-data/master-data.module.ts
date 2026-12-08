@@ -7,6 +7,7 @@ import {
   MasterServicesController,
   PractitionerTypesController,
   PublicMasterOptionsController,
+  PublicRegionsController,
   RegionsController,
   ServiceCategoriesController,
 } from './master-data.controllers';
@@ -24,6 +25,7 @@ import { RegionsService } from './regions.service';
     DocumentRequirementsController,
     RegionsController,
     PublicMasterOptionsController,
+    PublicRegionsController,
   ],
   providers: [MasterRecordsService, RegionsService],
   exports: [MasterRecordsService],

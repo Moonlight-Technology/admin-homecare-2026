@@ -14,5 +14,6 @@ import { VisitService } from './visit.service';
   imports: [AvailabilityModule, DocumentsModule, FinanceModule],
   controllers: [BookingsController, ClinicOrdersController, AdminOrdersController, PartnerOrdersController],
   providers: [BookingsService, OrdersService, BookingKeyGuard, OrderExpiryService, VisitService],
+  exports: [BookingsService],
 })
 export class OrdersModule {}

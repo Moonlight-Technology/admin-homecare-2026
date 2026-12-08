@@ -17,9 +17,11 @@ export function validateEnv(env: Record<string, unknown>) {
   if (allowLocalhostDev && (env.WEB_ORIGIN !== 'https://dev.nakeshomecare.com' || env.API_PUBLIC_URL !== 'https://dev.nakeshomecare.com/api/v1')) throw new Error('ALLOW_LOCALHOST_DEV is restricted to the Nakes development server.');
   const storageDriver = String(env.STORAGE_DRIVER || 'local');
   const expiryMode = String(env.ORDER_APPROVAL_EXPIRY_MODE || 'off');
-  if (!['off', 'after_creation', 'at_visit'].includes(expiryMode)) throw new Error('ORDER_APPROVAL_EXPIRY_MODE must be off, after_creation, or at_visit.');
+  if (!['off', 'after_creation', 'after_payment', 'at_visit'].includes(expiryMode)) throw new Error('ORDER_APPROVAL_EXPIRY_MODE must be off, after_creation, after_payment, or at_visit.');
+  const paymentMode = String(env.ORDER_PAYMENT_MODE || 'any');
+  if (!['any', 'pay_first'].includes(paymentMode)) throw new Error('ORDER_PAYMENT_MODE must be any or pay_first.');
   const expiryMinutes = Number(env.ORDER_APPROVAL_EXPIRY_MINUTES || 0);
-  if (!Number.isInteger(expiryMinutes) || expiryMinutes < 0 || expiryMinutes > 525600 || (expiryMode === 'after_creation' && expiryMinutes < 1)) throw new Error('ORDER_APPROVAL_EXPIRY_MINUTES must be a positive integer (1–525600) for after_creation.');
+  if (!Number.isInteger(expiryMinutes) || expiryMinutes < 0 || expiryMinutes > 525600 || (['after_creation', 'after_payment'].includes(expiryMode) && expiryMinutes < 1)) throw new Error('ORDER_APPROVAL_EXPIRY_MINUTES must be a positive integer (1–525600) for after_creation and after_payment.');
   const storageSettings: Record<string, string[]> = {
     local: [],
     minio: ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'],
@@ -58,6 +60,7 @@ export function validateEnv(env: Record<string, unknown>) {
     STORAGE_DRIVER: storageDriver,
     ORDER_APPROVAL_EXPIRY_MODE: expiryMode,
     ORDER_APPROVAL_EXPIRY_MINUTES: expiryMinutes,
+    ORDER_PAYMENT_MODE: paymentMode,
     ...(storageDriver === 'minio' ? { S3_REGION: String(env.S3_REGION || 'us-east-1'), S3_FORCE_PATH_STYLE: 'true' } : {}),
     STORAGE_DIR: String(env.STORAGE_DIR ?? './storage'),
     COOKIE_SECURE: env.COOKIE_SECURE === 'true',

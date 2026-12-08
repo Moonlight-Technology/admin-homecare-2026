@@ -56,6 +56,20 @@ export class RegionsService {
     return paginate(items, total, query);
   }
 
+  /** Public lookup for sign-up forms: code, name, level and parent only, ordered by name. */
+  async listPublic(query: RegionQueryDto) {
+    const where: Prisma.RegionWhereInput = {
+      ...(query.level ? { level: query.level } : {}),
+      ...(query.parentCode ? { parentCode: query.parentCode } : {}),
+      ...(query.search ? { name: { contains: query.search, mode: 'insensitive' } } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.region.findMany({ where, orderBy: [{ name: 'asc' }, { code: 'asc' }], ...skipTake(query), select: { code: true, name: true, level: true, parentCode: true } }),
+      this.prisma.region.count({ where }),
+    ]);
+    return paginate(items, total, query);
+  }
+
   /** All-or-nothing upsert; parents are written before children. */
   async import(rows: RegionRowDto[], source: AuditSource) {
     const parentCodes = [...new Set(rows.map((row) => row.parentCode).filter((code): code is string => Boolean(code)))];

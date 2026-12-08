@@ -144,3 +144,71 @@ describe('public catalog', () => {
     await expect(catalog.facility('f-hidden')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('public practitioners of a clinic', () => {
+  const now = new Date('2026-12-09T10:00:00Z');
+
+  const publicClinic = { id: 'fac-1', displayName: 'Klinik Uji', latitude: null, longitude: null, capabilities: [] };
+
+  function setup(facility: unknown = publicClinic, rows: unknown[] = []) {
+    const practitionerAffiliation = { findMany: jest.fn(async () => rows) };
+    const prisma = { facility: { findFirst: jest.fn(async () => facility) }, practitionerAffiliation, review: { groupBy: jest.fn(async () => []) } } as unknown as PrismaService;
+    return { catalog: new PublicCatalogService(prisma), practitionerAffiliation };
+  }
+
+  it('lists name and type only, from active, started, not-ended affiliations of verified, active practitioners', async () => {
+    const person = { id: 'p1', fullName: 'Dr. Ayu', practitionerType: { id: 't1', code: 'DOKTER_UMUM', name: 'Dokter Umum' } };
+    const { catalog, practitionerAffiliation } = setup(publicClinic, [{ practitioner: person }]);
+    await expect(catalog.practitioners('fac-1', now)).resolves.toEqual({ items: [person] });
+    const where = (practitionerAffiliation.findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
+    const today = new Date('2026-12-09T00:00:00Z');
+    expect(where).toMatchObject({
+      facilityId: 'fac-1',
+      status: 'ACTIVE',
+      practitioner: { verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE' },
+      AND: [{ OR: [{ startDate: null }, { startDate: { lte: today } }] }, { OR: [{ endDate: null }, { endDate: { gte: today } }] }],
+    });
+  });
+
+  it('answers 404 for a clinic that is not public, without reading any practitioner', async () => {
+    const { catalog, practitionerAffiliation } = setup(null);
+    await expect(catalog.practitioners('fac-1', now)).rejects.toMatchObject({ status: 404 });
+    expect(practitionerAffiliation.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('public reviews and ratings of a clinic', () => {
+  const publicClinic = { id: 'fac-1', displayName: 'Klinik Uji', latitude: null, longitude: null, capabilities: [] };
+
+  function setup(groups: unknown[] = [], reviews: unknown[] = [], total = 0) {
+    const review = { groupBy: jest.fn(async () => groups), findMany: jest.fn(async () => reviews), count: jest.fn(async () => total) };
+    const prisma = { facility: { findFirst: jest.fn(async () => publicClinic) }, review } as unknown as PrismaService;
+    return { catalog: new PublicCatalogService(prisma), review };
+  }
+
+  it('shows the average (one decimal) and the count on the clinic', async () => {
+    const { catalog, review } = setup([{ facilityId: 'fac-1', _avg: { rating: 4.666666 }, _count: { _all: 3 } }]);
+    await expect(catalog.facility('fac-1')).resolves.toMatchObject({ rating: { average: 4.7, count: 3 } });
+    expect(review.groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['facilityId'], where: { facilityId: { in: ['fac-1'] } } }));
+  });
+
+  it('a clinic without reviews has no average, not zero', async () => {
+    const { catalog } = setup([]);
+    await expect(catalog.facility('fac-1')).resolves.toMatchObject({ rating: { average: null, count: 0 } });
+  });
+
+  it('lists reviews newest first with the reviewer masked and nothing else about them', async () => {
+    const created = new Date('2026-12-10T08:00:00Z');
+    const { catalog, review } = setup([], [{ id: 'r1', rating: 5, notes: 'Ramah dan tepat waktu', createdAt: created, customer: { name: 'Siti Rahma' } }], 1);
+    const page = await catalog.reviews('fac-1', { page: 1, limit: 20, sortOrder: 'desc' });
+    expect(page.items).toEqual([{ id: 'r1', rating: 5, notes: 'Ramah dan tepat waktu', createdAt: created, customerName: 'Si** Ra***' }]);
+    expect(review.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { facilityId: 'fac-1' }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }));
+  });
+
+  it('answers 404 for a clinic that is not public, without reading reviews', async () => {
+    const review = { groupBy: jest.fn(), findMany: jest.fn(), count: jest.fn() };
+    const catalog = new PublicCatalogService({ facility: { findFirst: jest.fn(async () => null) }, review } as unknown as PrismaService);
+    await expect(catalog.reviews('fac-1', { page: 1, limit: 20, sortOrder: 'desc' })).rejects.toMatchObject({ status: 404 });
+    expect(review.findMany).not.toHaveBeenCalled();
+  });
+});

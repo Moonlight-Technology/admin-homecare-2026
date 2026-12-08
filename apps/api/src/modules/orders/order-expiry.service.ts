@@ -7,12 +7,18 @@ import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../notifications/outbox.service';
 import { transitionOrder } from './order-state';
 
-export type ExpiryPolicy = { mode: 'off' | 'after_creation' | 'at_visit'; minutes: number };
-type ExpirableOrder = Pick<Order, 'id' | 'code' | 'status' | 'version' | 'createdAt' | 'scheduledAt' | 'facilityId' | 'customerId' | 'slotId'>;
+export type ExpiryPolicy = { mode: 'off' | 'after_creation' | 'after_payment' | 'at_visit'; minutes: number };
+type ExpirableOrder = Pick<Order, 'id' | 'code' | 'status' | 'version' | 'createdAt' | 'paidAt' | 'scheduledAt' | 'facilityId' | 'customerId' | 'slotId'>;
 
-export function approvalDeadline(order: Pick<Order, 'createdAt' | 'scheduledAt'>, policy: ExpiryPolicy): Date | null {
+/**
+ * `after_payment` counts from the moment the payment settled, so a clinic always gets the full window; an order that
+ * was never paid has no approval deadline (it is not in the clinic's inbox in `pay_first` mode anyway).
+ */
+export function approvalDeadline(order: Pick<Order, 'createdAt' | 'paidAt' | 'scheduledAt'>, policy: ExpiryPolicy): Date | null {
   if (policy.mode === 'off') return null;
-  return policy.mode === 'at_visit' ? order.scheduledAt : new Date(order.createdAt.getTime() + policy.minutes * 60_000);
+  if (policy.mode === 'at_visit') return order.scheduledAt;
+  if (policy.mode === 'after_payment') return order.paidAt ? new Date(order.paidAt.getTime() + policy.minutes * 60_000) : null;
+  return new Date(order.createdAt.getTime() + policy.minutes * 60_000);
 }
 
 /** Opt-in expiry, safe across replicas through the existing status/version CAS. No paid/confirmed order is touched. */
@@ -51,7 +57,8 @@ export class OrderExpiryService implements OnModuleInit, OnModuleDestroy {
   async runOnce(now = new Date()) {
     const policy = this.policy();
     if (policy.mode === 'off' || this.stopping) return;
-    const due = policy.mode === 'at_visit' ? { scheduledAt: { lte: now } } : { createdAt: { lte: new Date(now.getTime() - policy.minutes * 60_000) } };
+    const cutoff = new Date(now.getTime() - policy.minutes * 60_000);
+    const due = policy.mode === 'at_visit' ? { scheduledAt: { lte: now } } : policy.mode === 'after_payment' ? { paidAt: { lte: cutoff } } : { createdAt: { lte: cutoff } };
     const orders = await this.prisma.order.findMany({ where: { status: 'PENDING_APPROVAL', ...due }, orderBy: { createdAt: 'asc' }, take: 25 });
     for (const order of orders) {
       if (this.stopping) break;

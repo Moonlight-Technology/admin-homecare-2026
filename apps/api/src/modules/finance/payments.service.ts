@@ -5,7 +5,10 @@ import type { PaymentAttemptStatus, Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { toMoney } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
+import { isPayFirst } from '../../common/order-policy';
 import { AuditService, type AuditSource } from '../audit/audit.service';
+import { enqueueOrderSubmitted } from '../notifications/order-events';
+import { OutboxService } from '../notifications/outbox.service';
 import { LedgerService } from './ledger.service';
 import { queueRefundIfNeeded } from './refunds.service';
 
@@ -41,6 +44,7 @@ export class PaymentsService {
     private readonly config: ConfigService,
     private readonly audit: AuditService,
     private readonly ledger: LedgerService,
+    private readonly outbox?: OutboxService,
   ) {}
 
   private serverKey() {
@@ -103,6 +107,16 @@ export class PaymentsService {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
+  /** pay_first: the order reaches the clinic's inbox now, so this is when the clinic hears about it. */
+  private async notifyClinicIfFirstPaid(tx: Prisma.TransactionClient, orderId: string) {
+    if (!this.outbox || !isPayFirst(this.config)) return;
+    const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true, code: true, status: true, mode: true, scheduledAt: true, facilityId: true, facility: { select: { displayName: true } } } });
+    if (!order || order.status !== 'PENDING_APPROVAL' || !order.facilityId || !order.facility) return;
+    const alreadySent = await tx.notificationOutbox.count({ where: { eventType: 'ORDER_SUBMITTED', entityType: 'Order', entityId: order.id } });
+    if (alreadySent) return;
+    await enqueueOrderSubmitted(tx, this.outbox, { id: order.id, code: order.code, facilityId: order.facilityId, facilityName: order.facility.displayName, scheduledAt: order.scheduledAt, mode: order.mode });
+  }
+
   async handleNotification(n: MidtransNotification, source: AuditSource) {
     const key = this.serverKey();
     if (!this.verifySignature(n, key)) throw AppError.unauthorized('Invalid notification signature.');
@@ -125,7 +139,11 @@ export class PaymentsService {
       });
       if (!moved.count) return;
       if (next === 'PAID') {
+        const paidAt = new Date();
         await tx.order.update({ where: { id: payment.orderId }, data: { paymentStatus: 'PAID' } });
+        // The first settled payment starts the approval clock; a later paid attempt never moves it.
+        await tx.order.updateMany({ where: { id: payment.orderId, paidAt: null }, data: { paidAt } });
+        await this.notifyClinicIfFirstPaid(tx, payment.orderId);
         await this.ledger.settleOrder(tx, payment.orderId);
         // The order may have been rejected, cancelled or expired before the money arrived.
         await queueRefundIfNeeded(tx, payment.orderId);
