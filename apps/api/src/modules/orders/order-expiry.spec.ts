@@ -11,12 +11,12 @@ jest.mock('../finance/refunds.service', () => ({ ...jest.requireActual('../finan
 
 const now = new Date('2026-12-01T03:00:00Z');
 const order = { id: 'o1', code: 'NK-TEST', facilityId: 'f1', customerId: 'c1', status: 'PENDING_APPROVAL' as const, version: 0, createdAt: new Date('2026-12-01T01:00:00Z'), paidAt: null as Date | null, scheduledAt: new Date('2026-12-01T08:00:00Z'), slotId: null };
-function setup(policy: ExpiryPolicy = { mode: 'after_creation', minutes: 120 }) {
-  const tx = { order: { findMany: jest.fn(async () => [order]), updateMany: jest.fn(async () => ({ count: 1 })), update: jest.fn() }, orderStatusHistory: { create: jest.fn() }, orderAssignment: { updateMany: jest.fn() }, $transaction: jest.fn() };
+function setup(policy: ExpiryPolicy = { mode: 'after_creation', minutes: 120 }, unpaidMinutes = 0, paymentStatus = 'UNPAID') {
+  const tx = { order: { findMany: jest.fn(async () => [order]), findUnique: jest.fn(async () => ({ status: 'PENDING_APPROVAL', paymentStatus })), updateMany: jest.fn(async () => ({ count: 1 })), update: jest.fn() }, orderStatusHistory: { create: jest.fn() }, orderAssignment: { updateMany: jest.fn() }, $transaction: jest.fn() };
   tx.$transaction.mockImplementation((work: (db: unknown) => unknown) => work(tx));
   const audit = { record: jest.fn() };
   const outbox = { enqueue: jest.fn() };
-  const config = new ConfigService({ ORDER_APPROVAL_EXPIRY_MODE: policy.mode, ORDER_APPROVAL_EXPIRY_MINUTES: policy.minutes });
+  const config = new ConfigService({ ORDER_APPROVAL_EXPIRY_MODE: policy.mode, ORDER_APPROVAL_EXPIRY_MINUTES: policy.minutes, ORDER_UNPAID_EXPIRY_MINUTES: unpaidMinutes });
   return { service: new OrderExpiryService(tx as unknown as PrismaService, config, audit as unknown as AuditService, outbox as unknown as OutboxService), tx, audit, outbox };
 }
 
@@ -138,5 +138,52 @@ describe('approval expiry policy', () => {
       expect(tx.$transaction).toHaveBeenCalledTimes(2);
       expect(JSON.stringify(log.mock.calls)).not.toContain('secret');
     } finally { log.mockRestore(); }
+  });
+});
+
+describe('expiry of orders nobody paid for', () => {
+  const off: ExpiryPolicy = { mode: 'off', minutes: 0 };
+
+  it('is off by default and validates the setting', () => {
+    const base = { DATABASE_URL: 'postgresql://test', WEB_ORIGIN: 'http://web', API_PUBLIC_URL: 'http://api', JWT_ACCESS_SECRET: 'a'.repeat(32), STORAGE_SIGNING_SECRET: 'b'.repeat(32), CREDENTIAL_ENCRYPTION_KEY: 'c'.repeat(32) };
+    expect(validateEnv(base).ORDER_UNPAID_EXPIRY_MINUTES).toBe(0);
+    expect(validateEnv({ ...base, ORDER_UNPAID_EXPIRY_MINUTES: '120' }).ORDER_UNPAID_EXPIRY_MINUTES).toBe(120);
+    for (const minutes of ['-1', '1.5', 'abc', '525601']) expect(() => validateEnv({ ...base, ORDER_UNPAID_EXPIRY_MINUTES: minutes })).toThrow('ORDER_UNPAID_EXPIRY_MINUTES');
+  });
+
+  it('sweeps only unpaid pending orders older than the limit, even when approval expiry is off', async () => {
+    const { service, tx } = setup(off, 120);
+    await service.runOnce(now);
+    expect(tx.order.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: 'PENDING_APPROVAL', paymentStatus: { in: ['NOT_CONFIGURED', 'UNPAID', 'FAILED'] }, createdAt: { lte: new Date('2026-12-01T01:00:00Z') } } }));
+  });
+
+  it('does nothing when both settings are off', async () => {
+    const { service, tx } = setup(off, 0);
+    await service.runOnce(now);
+    expect(tx.order.findMany).not.toHaveBeenCalled();
+  });
+
+  it('ends the order as expired with history, audit and a customer event, and owes no refund', async () => {
+    const { service, tx, audit, outbox } = setup(off, 120);
+    await service.runOnce(now);
+    expect(tx.order.updateMany).toHaveBeenCalledWith({ where: { id: order.id, status: 'PENDING_APPROVAL', version: 0 }, data: { status: 'EXPIRED', version: { increment: 1 } } });
+    expect(tx.orderStatusHistory.create).toHaveBeenCalledWith({ data: expect.objectContaining({ newStatus: 'EXPIRED', actorId: null }) });
+    expect(audit.record).toHaveBeenCalledWith({ scope: 'SYSTEM', actorId: null }, expect.objectContaining({ event: 'ORDER_EXPIRED_UNPAID' }), tx);
+    expect(outbox.enqueue).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'ORDER_STATUS_CHANGED', payload: expect.objectContaining({ status: 'EXPIRED' }) }), tx);
+  });
+
+  it('leaves an order alone that was paid between the lookup and the update', async () => {
+    const { service, tx, audit } = setup(off, 120, 'PAID');
+    await service.runOnce(now);
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('runs both sweeps when both are on, and a stale change does not stop the worker', async () => {
+    const { service, tx } = setup({ mode: 'after_creation', minutes: 120 }, 60);
+    tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.runOnce(now)).resolves.toBeUndefined();
+    expect(tx.order.findMany).toHaveBeenCalledTimes(2);
   });
 });

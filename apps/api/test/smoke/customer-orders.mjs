@@ -223,6 +223,7 @@ export async function customerOrders({ database: db, a, password, midtransKey, e
   const staleAttempt = await db.payment.create({ data: { orderId: staleRow.id, gatewayOrderId: `${stale.json.code}-1`, amount: '200000', status: 'PENDING', snapToken: 'tok-4' } });
   const unpaidOld = await book(two, `key-${digits(10)}`, { scheduledAt: slotC });
   await db.order.update({ where: { code: unpaidOld.json.code }, data: { createdAt: new Date(Date.now() - 3 * DAY) } });
+  const freshUnpaid = await book(two, `key-${digits(10)}`, { scheduledAt: slotA });
   await settle(staleAttempt);
   await db.order.update({ where: { id: staleRow.id }, data: { paidAt: new Date(Date.now() - 5 * 60_000) } });
   let expired = null;
@@ -233,6 +234,12 @@ export async function customerOrders({ database: db, a, password, midtransKey, e
   }
   check('a paid order past its approval window expires', expired !== null);
   check('and its refund is owed', (await db.refund.count({ where: { orderId: staleRow.id } })) === 1 && (await db.order.findUniqueOrThrow({ where: { id: staleRow.id } })).paymentStatus === 'REFUND_PENDING');
-  check('an old unpaid order is left alone (the clock starts at payment)', (await db.order.findUniqueOrThrow({ where: { code: unpaidOld.json.code } })).status === 'PENDING_APPROVAL');
+  const abandoned = await db.order.findUniqueOrThrow({ where: { code: unpaidOld.json.code } });
+  check('an unpaid order older than the limit expires, and owes no refund', abandoned.status === 'EXPIRED' && await db.refund.count({ where: { orderId: abandoned.id } }) === 0);
+  check('a recent unpaid order is left alone', (await db.order.findUniqueOrThrow({ where: { code: freshUnpaid.json.code } })).status === 'PENDING_APPROVAL');
+  check('the abandoned order appears in the cancelled tab', (await expect('GET', '/customer/orders?tab=cancel', two.token, undefined, 200, 'cancel tab after the unpaid sweep')).items.some((item) => item.code === unpaidOld.json.code && item.status === 'EXPIRED'));
+  const lateAttemptOld = await db.payment.create({ data: { orderId: abandoned.id, gatewayOrderId: `${unpaidOld.json.code}-1`, amount: '200000', status: 'PENDING', snapToken: 'tok-late' } });
+  await settle(lateAttemptOld);
+  check('a payment that still arrives for the expired order is refunded', await db.refund.count({ where: { orderId: abandoned.id } }) === 1);
   check('the customer sees the expired order in the cancelled tab', (await expect('GET', '/customer/orders?tab=cancel', two.token, undefined, 200, 'cancel tab')).items.some((item) => item.code === stale.json.code && item.status === 'EXPIRED'));
 }
