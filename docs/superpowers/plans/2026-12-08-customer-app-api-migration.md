@@ -1,0 +1,151 @@
+# Rencana fase: migrasi app customer `nakes-homecare` ke NestJS
+
+Tanggal: 2026-12-08 · Status: **DRAFT**
+Kontrak endpoint, model data, dan keputusan terbuka: [../specs/2026-12-08-customer-app-api-migration-design.md](../specs/2026-12-08-customer-app-api-migration-design.md). ID seperti C1-C7 dan D1/D4/D5 merujuk tabel §7 di spec itu.
+
+Ukuran (S/M/L) adalah **perkiraan kasar relatif**, bukan estimasi waktu. Isi setelah Fase 0.
+
+## Progres
+
+- 2026-12-08: **Fase 1 sisi NestJS ditulis di branch `feat/customer-api-phase1`** (belum commit, belum diuji ke PostgreSQL nyata, belum ada pekerjaan Flutter). `tsc` bersih, 542 test unit lulus (34 suite). Dokumen `API_ENDPOINTS.md` dan `openapi.json` sudah diregenerasi (177 → 186 operasi).
+  - Dibuat: model `Customer`, `CustomerRefreshToken`, `CustomerOtpChallenge` (migrasi `20261208000000_customer_identity`, aditif, dihasilkan offline dengan `prisma migrate diff`, belum dijalankan ke database). `customer/auth/register|login|refresh|logout|otp/send|otp/verify`, `customer/me` (GET, PATCH), `public/regions`. Guard baru `@RequireCustomer()`; token customer (`typ: customer-access`) ditolak semua route staff, dan sebaliknya (diuji).
+  - **Menyimpang dari spec, sengaja:**
+
+    | Spec | Yang dibuat | Alasan |
+    |---|---|---|
+    | `Patient` dan `CustomerDevice` di Fase 1 | Ditunda ke Fase 3 dan Fase 4 | Belum dipakai endpoint mana pun; model tanpa pemakai hanya menambah migrasi |
+    | Pakai `RefreshToken`/`OtpChallenge` yang ada | Tabel customer terpisah | Tabel lama terikat ke `User`; identitas customer sengaja dipisah agar tak pernah dapat peran atau izin |
+    | `regionIds{province,city,district,subdistrict}` | Satu `regionCode` level 4 (desa) | `Region` berhierarki; provinsi sampai kecamatan diturunkan dari induknya |
+    | Ganti nomor lewat `PATCH me` | Hanya lewat `otp/send` dengan nomor baru, berlaku setelah verifikasi | Mencegah nomor tak terverifikasi tercatat |
+    | Validasi kode pos terhadap wilayah | Hanya 5 digit | Tabel `Region` tidak punya data kode pos; Laravel punya tabel terpisah (`postal_codes`) yang belum diimpor |
+    | Email wajib (Laravel) | Opsional | Login memakai nomor telepon. **Perlu konfirmasi bisnis.** |
+    | Foto profil di `PATCH me` | Belum | Menunggu alur upload dokumen untuk customer |
+
+  - **Aturan baru yang perlu konfirmasi bisnis:** password customer minimal 8 karakter (staf: 10; Laravel: tanpa batas); customer yang belum verifikasi OTP boleh login dan membaca profil, tetapi `@RequireCustomer({ requireVerifiedPhone: true })` disiapkan untuk route order (Fase 3).
+  - **Flutter (`nakes-homecare`, branch `feat/nest-backend-migration`, belum commit):** ditulis tanpa bisa dijalankan, karena **tidak ada Flutter SDK di mesin ini** (`flutter analyze` dan `flutter test` belum pernah jalan). Di balik flag `--dart-define-from-file=env/dev-nest.json`: daftar, OTP, login nomor telepon, refresh token otomatis (interceptor 401, satu refresh pada satu waktu), profil (GET, ubah nama/alamat/tanggal dan tempat lahir), dan wilayah (provinsi sampai kelurahan). Pola sama dengan `nakes-faskes` (`nest_adapter.dart`, `auth_refresh_interceptor.dart`), bloc dan UI tidak berubah kecuali: kode pos jadi isian 5 digit, splash tidak menganggap sesi register sebagai login, dan bloc OTP menampilkan pesan API. Token pindah ke `flutter_secure_storage` (tambah dependency, `pubspec.lock` perlu `flutter pub get`). Test: `test/auth_refresh_interceptor_test.dart` dan `test/nest_adapter_test.dart` (belum dijalankan).
+    - Id wilayah: app memakai int, NestJS memakai kode ("31.71.01.1001"). Adapter mengubah kode jadi int dari digitnya (3171011001) dan mengingat kebalikannya selama sesi app. Daftar wilayah harus dimuat dulu sebelum daftar (alur layar sudah begitu).
+    - Gender tidak dikirim (NestJS tidak menyimpan). Foto profil dan ganti nomor dari layar profil belum bisa. Tombol keluar belum ada di app; `LoginRepository.doLogout()` disiapkan.
+    - Sesi register hanya untuk konfirmasi OTP; setelah verifikasi sesi dibersihkan dan customer login lewat layar login. Customer yang login dengan akun belum terverifikasi belum diarahkan ke layar OTP (celah yang perlu ditutup sebelum Fase 3).
+  - **Belum:** menjalankan Flutter (analyze, test, uji manual di perangkat), smoke test PostgreSQL nyata (pola `SMOKE_ONLY_*`), perbaikan ketergantungan di `CustomerOtpService` yang menduplikasi logika `OtpService` (refactor ke satu layanan bersama bisa dilakukan nanti), dan SMS OTP tetap terkunci sampai kontrak GoSMS dikonfirmasi.
+
+## Urutan
+
+| Fase | Isi | Bergantung pada | Ukuran (perkiraan) |
+|---|---|---|---|
+| 0 | Keputusan, kontrak, lingkungan | - | S |
+| 1 | Identitas customer: register, login, OTP, profil, wilayah | Fase 0 | M |
+| 2 | Katalog dan voucher (baca saja) | Fase 1 | S |
+| 3 | Order dan pembayaran | Fase 1, 2; C1, C4, C5 | L |
+| 4 | Pasca-order: review, push notifikasi, voucher terpakai, wallet (sesuai C2) | Fase 3; C2, C3 | M |
+| 5 | Nakes mandiri dan konsultasi (opsional) | D1, D5; Fase 6 partner | L |
+| 6 | Migrasi data dan cutover | Fase 1-4; C6, C7 | L |
+| 7 | Pensiunkan Laravel | Fase 6 stabil | S |
+
+Fase 2 dapat jalan paralel dengan akhir Fase 1. Fase 5 tidak menahan cutover bila D1 dan D5 diputuskan "keluar dulu".
+
+## Fase 0: Keputusan, kontrak, lingkungan
+
+Scope
+- Putuskan **C1, C2, C4, C5** (menahan Fase 3-4). C3, C6, C7 boleh menyusul sebelum Fase 4/6.
+- Putuskan D1 dan D5 secara eksplisit, minimal "keluar dulu".
+- Cek apakah layar ganti password (`blocs/change_password`) benar-benar dipakai (tidak ada endpoint-nya di `api.php`).
+- Tambah flag `--dart-define-from-file=env/dev-nest.json` di `nakes-homecare` dan kerangka `nest_adapter.dart` (pola `nakes-faskes`).
+- Deploy NestJS ke staging dengan PostgreSQL + MinIO; seed wilayah.
+- Verifikasi pembuatan Snap token ke **Midtrans sandbox** (belum pernah diuji).
+
+Selesai bila: keputusan tercatat di spec §7; staging hidup; Flutter bisa memanggil `GET /health` NestJS lewat flag.
+
+## Fase 1: Identitas customer
+
+NestJS
+- Model `Customer`, `Patient`, `CustomerDevice`; FK `Order.customerId`/`patientId` (migrasi aditif, dijalankan dengan URL langsung non-pooled seperti rilis lain).
+- `customer/auth/register|login|refresh|logout`, `otp/send|verify`, `customer/me` (GET, PATCH), upload foto profil via alur bertanda tangan.
+- `public/regions` (+ kode pos). Guard `@RequireCustomer()`; pemilik-saja di semua route `customer/*`.
+- OTP: pola partner (HMAC, 5 percobaan, cooldown, TTL); kode tidak pernah ada di respons. Pengiriman SMS tetap **terkunci** sampai kontrak GoSMS dikonfirmasi, jadi staging memakai `OTP_DEV_ECHO` (lokal saja).
+
+Flutter
+- Repository auth, profil, wilayah lewat adapter; interceptor refresh token; simpan refresh token di penyimpanan aman (sekarang `SharedPreferences`).
+
+Uji: unit + smoke PostgreSQL nyata (schema acak, pola `SMOKE_ONLY_*`); uji bahwa customer A tidak bisa membaca `me` atau order customer B.
+
+Selesai bila: register → OTP → login → ubah profil berjalan di app staging; semua smoke hijau; tidak ada route `customer/*` tanpa deklarasi akses.
+
+## Fase 2: Katalog dan voucher
+
+NestJS: `public/facilities/{id}/practitioners` (baru), filter `type/capability/near` di `public/facilities`, model `Voucher` + `GET customer/vouchers` (hanya yang aktif dan berlaku). Layanan/produk/slot memakai endpoint yang sudah ada.
+
+Flutter: beranda, daftar faskes, detail, layanan, tenaga medis, voucher. Tab nakes mandiri disembunyikan (D1).
+
+Selesai bila: seluruh alur "cari faskes sampai pilih layanan dan slot" memakai NestJS di staging.
+
+## Fase 3: Order dan pembayaran
+
+NestJS
+- `customer/orders` (POST dengan `Idempotency-Key`, GET daftar, GET detail), `…/{code}/payment` (GET, POST), `…/{code}/tracking`, `…/{code}/cancel` sesuai C4.
+- Pemetaan status §5 untuk filter `tab`.
+- Atur `ORDER_APPROVAL_EXPIRY_MODE` sesuai C5; **tinjau backlog order pending sebelum mengaktifkan**, karena order lama bisa langsung kedaluwarsa.
+- Notifikasi Midtrans ke `payments/midtrans/notification` diuji dengan sandbox.
+
+Flutter: form order (slot, pasien, alamat, voucher), pembayaran `webview_flutter`, daftar tab, detail, batal, peta pelacakan (polling `tracking`).
+
+Uji: smoke order lengkap (customer → bayar → partner approve → berangkat → tiba → selesai → ledger), retry idempotensi, dua customer berebut slot berkapasitas terakhir, refund otomatis saat reject setelah bayar.
+
+Selesai bila: satu order end-to-end antara app customer staging dan app partner staging, dengan ledger dan refund benar.
+
+## Fase 4: Pasca-order
+
+- `Review` + `POST customer/orders/{code}/review` (hanya `COMPLETED`, satu per order).
+- Kanal push FCM di worker notifikasi (sekarang baru email) memakai `CustomerDevice`; event: order dikonfirmasi, ditolak, berangkat, tiba, selesai, refund.
+- `VoucherRedemption` dan perhitungan diskon di booking sesuai C3; halaman voucher dan review di admin-web.
+- Wallet customer: **jika C2 = hapus**, sembunyikan layar wallet/withdraw dan buat refund tampil sebagai status di detail order. Jika C2 = pertahankan, tambah `CustomerWalletEntry` dengan transaksi + kunci baris + idempotensi.
+
+Selesai bila: review, push, dan voucher berjalan di staging; layar wallet sesuai keputusan C2.
+
+## Fase 5: Nakes mandiri dan konsultasi (opsional)
+
+Hanya bila D1 atau D5 = ikut. Mengikuti Fase 6 rencana partner (practitioner sebagai provider mandiri). Customer: `public/practitioners*`, order ke provider mandiri. Chat Firestore tetap terpisah. Bila D1 dan D5 = keluar, fase ini dilewati dan tab nakes/konsultasi tetap tersembunyi saat rilis.
+
+## Fase 6: Migrasi data dan cutover
+
+ETL MySQL (Laravel) → PostgreSQL (NestJS), idempoten, dengan laporan jumlah baris per tabel dan sampel yang dicocokkan manual.
+
+| Laravel | NestJS | Catatan |
+|---|---|---|
+| `customers` | `Customer` (+ `Patient` diri sendiri) | Password bcrypt `$2y$`: verifikasi dengan pustaka bcrypt, **rehash ke format NestJS saat login pertama**. Nomor dinormalisasi ke `62...`. Duplikat nomor/email dilaporkan, bukan ditimpa. |
+| `orders`, `order_items`, `order_payments` | `Order`, `OrderItem`, `Payment` | Status lewat tabel §5. Order lama ke provider/faskes yang belum dimigrasi: arsip baca-saja (C7). `invoice_number` disimpan sebagai `code` agar nomor di struk lama tetap valid. |
+| `vouchers` | `Voucher` | Kuota terpakai dihitung dari order. |
+| `reviews` | `Review` | |
+| `wallet_customers`, `request_withdraws` (customer) | tergantung C2 | Saldo lama customer harus punya jalur: kredit, refund, atau pengumuman. Jangan dihapus diam-diam. |
+| `provinces`...`postal_codes` | `Region` | Sudah di-seed; hanya cocokkan id lama untuk alamat customer. |
+
+Cutover
+1. Rilis versi app baru dengan **versi minimum** yang dipaksa (force update); versi lama (`1.1.0+16` dan sebelumnya) tetap memanggil Laravel sampai ditutup.
+2. Jendela sepi order: matikan pembuatan order di Laravel, jalankan ETL delta terakhir, arahkan route `customer/*`, `public/*`, `payments/*` di reverse proxy ke NestJS, ubah URL notifikasi Midtrans.
+3. Pantau 24 jam: error rate, order baru, notifikasi Midtrans, antrean outbox.
+4. **Rollback**: proxy kembali ke Laravel (database MySQL tetap dipertahankan baca-tulis sampai Fase 7). Order yang dibuat di NestJS selama jendela perlu diekspor balik atau ditangani manual; tentukan sebelum cutover.
+
+Selesai bila: tidak ada order baru ke Laravel selama masa pantau yang disepakati, dan saldo customer lama sudah ditangani sesuai C2.
+
+## Fase 7: Pensiunkan Laravel
+
+Mode baca-saja untuk periode retensi yang disepakati, backup MySQL terenkripsi disimpan, lalu matikan. CMS Laravel (`routes/web.php`: faskes, nakes, order, produk, voucher, withdraw) dipastikan sudah punya padanan di admin-web sebelum dimatikan.
+
+## Risiko
+
+| Risiko | Dampak | Mitigasi |
+|---|---|---|
+| Keputusan C1/C2/C4 terlambat | Fase 3-4 mundur | Selesaikan di Fase 0; jangan mulai order sebelum C1 dan C4 jelas |
+| Model slot menggantikan jam bebas | Customer kehilangan fleksibilitas; faskes harus mengisi jadwal | Pastikan faskes aktif punya jadwal sebelum cutover; tampilkan "belum ada slot" dengan jelas |
+| SMS OTP belum aktif (GoSMS terkunci) | Register customer tidak bisa verifikasi di produksi | Konfirmasi kontrak GoSMS sebelum Fase 6; tanpa itu cutover tidak boleh jalan |
+| Midtrans belum diuji sungguhan | Pembayaran gagal di hari cutover | Uji sandbox di Fase 0 dan Fase 3 |
+| Saldo wallet customer lama | Kewajiban uang customer | Putuskan C2 dan hitung total saldo sebelum ETL |
+| App lama masih terpasang | Order masuk ke Laravel setelah cutover | Force update + proxy menolak versi lama dengan pesan jelas |
+| Password bcrypt tidak terverifikasi | Customer tidak bisa login | Uji sampel akun nyata (data uji, bukan data produksi) di staging; sediakan jalur reset password |
+| Spec NestJS melarang data klinis (D4) | Hasil pemeriksaan lama tidak punya tempat | Arsipkan `order_results` baca-saja bila D4 = tidak |
+
+## Keputusan yang diminta sekarang
+
+1. Setujui pendekatan: **namespace `customer/*` baru di NestJS + adapter Flutter bertahap**, bukan menyalin kontrak Laravel.
+2. Putuskan C1, C2, C4, C5 (atau minta saya menyusun opsi dan konsekuensinya per item).
+3. Konfirmasi D1 dan D5: keluar dulu atau ikut.
+4. Setelah itu, mulai Fase 1 (model `Customer`/`Patient`, auth, OTP, profil, wilayah).
