@@ -155,3 +155,19 @@ check, single-use refresh with reuse detection, logout, profile update, changing
 suspension taking effect at once, and token isolation (customer tokens refused on staff and partner routes, and the other way
 round). Login, register and OTP sends are limited to 5 per minute and a new code needs a 60 s gap, so the scenario pauses
 once for 61 s. Last run 2026-12-08 against a throwaway schema on the configured dev database: 71 checks passed and the schema was removed.
+
+## Customer orders (isolated PostgreSQL + real HTTP)
+
+```powershell
+$env:SMOKE_ALLOW_ISOLATED_SCHEMA = '1'
+$env:SMOKE_ONLY_CUSTOMER_ORDERS = '1'
+node --env-file=.env test/smoke/practitioner-documents.mjs
+```
+
+The runner starts its disposable API with `ORDER_PAYMENT_MODE=pay_first` and `ORDER_APPROVAL_EXPIRY_MODE=after_payment`
+(1 minute) for this scenario only. `customer-orders.mjs` covers booking rules and idempotency, the clinic not seeing unpaid
+orders, payment (open attempts are reused, so Midtrans is not called; notifications are signed locally), the clinic being
+told once at payment, approval ending the customer's right to cancel, tracking, cancelling a paid and an unpaid order with
+the refund, homecare visit fee and address, booking for someone else, and expiry counted from payment through the real
+worker (the scenario waits up to about 80 s). Last run 2026-12-09: 91 checks passed and the schema was removed.
+

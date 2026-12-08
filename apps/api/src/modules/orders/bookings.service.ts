@@ -1,11 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { sumMoney, toMoney } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AvailabilityService } from '../availability/availability.service';
+import { isPayFirst } from '../../common/order-policy';
+import { enqueueOrderSubmitted } from '../notifications/order-events';
 import { OutboxService } from '../notifications/outbox.service';
 import type { CreateBookingDto } from './dto/order.dto';
 
@@ -28,6 +31,7 @@ export class BookingsService {
     private readonly availability: AvailabilityService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly config?: ConfigService,
   ) {}
 
   async create(dto: CreateBookingDto, idempotencyKey: string) {
@@ -110,8 +114,8 @@ export class BookingsService {
           select: { id: true, code: true },
         });
         await this.audit.record({ actorId: null, scope: 'SYSTEM' }, { event: 'ORDER_SUBMITTED', entityType: 'Order', entityId: order.id, facilityId: facility.id, after: { code: order.code, mode: dto.mode, scheduledAt, itemCount: lines.length, grandTotal } }, tx);
-        const owner = await tx.membership.findFirst({ where: { facilityId: facility.id, active: true, role: { code: 'CLINIC_OWNER_ADMIN' } }, select: { user: { select: { email: true } } } });
-        await this.outbox.enqueue({ eventType: 'ORDER_SUBMITTED', entityType: 'Order', entityId: order.id, recipient: owner?.user.email, payload: { code: order.code, facilityName: facility.displayName, scheduledAt: scheduledAt.toISOString(), mode: dto.mode } }, tx);
+        // In pay_first mode the clinic is told when the payment settles, not before.
+        if (!isPayFirst(this.config)) await enqueueOrderSubmitted(tx, this.outbox, { id: order.id, code: order.code, facilityId: facility.id, facilityName: facility.displayName, scheduledAt, mode: dto.mode });
         return order.id;
       });
       return this.summary(orderId);

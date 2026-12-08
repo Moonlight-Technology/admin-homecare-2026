@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **188 operasi**. Path sudah menyertakan prefix API.
+Total: **195 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -79,6 +79,124 @@ Total: **188 operasi**. Path sudah menyertakan prefix API.
 | GET | `/api/v1/customer/me` | customer | — |
 | PATCH | `/api/v1/customer/me` | customer | CustomerUpdateProfileDto |
 | GET | `/api/v1/customer/vouchers` | customer | — |
+
+## Customer: Orders
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/customer/orders` | customer | — |
+| POST | `/api/v1/customer/orders` | customer | CustomerCreateOrderDto |
+| GET | `/api/v1/customer/orders/{code}` | customer | — |
+| GET | `/api/v1/customer/orders/{code}/payment` | customer | — |
+| POST | `/api/v1/customer/orders/{code}/payment` | customer | — |
+| GET | `/api/v1/customer/orders/{code}/tracking` | customer | — |
+| POST | `/api/v1/customer/orders/{code}/cancel` | customer | CustomerCancelOrderDto |
+
+## Bookings
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| POST | `/api/v1/bookings` | Booking API key | CreateBookingDto |
+
+## Clinic: Orders
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/clinic/orders` | order:read | — |
+| GET | `/api/v1/clinic/orders/{id}` | order:read | — |
+| POST | `/api/v1/clinic/orders/{id}/approve` | order:approve | — |
+| POST | `/api/v1/clinic/orders/{id}/reject` | order:approve | RejectOrderDto |
+| POST | `/api/v1/clinic/orders/{id}/cancel` | order:approve | CancelOrderDto |
+| GET | `/api/v1/clinic/orders/{id}/assignable-practitioners` | order:assign | — |
+| POST | `/api/v1/clinic/orders/{id}/assignments` | order:assign | AssignPractitionerDto |
+| DELETE | `/api/v1/clinic/orders/{id}/assignments/{assignmentId}` | order:assign | — |
+| GET | `/api/v1/clinic/orders/{id}/reschedule-slots` | order:approve | — |
+| POST | `/api/v1/clinic/orders/{id}/reschedule` | order:approve | RescheduleOrderDto |
+| POST | `/api/v1/clinic/orders/{id}/no-show` | order:progress | NoShowOrderDto |
+| POST | `/api/v1/clinic/orders/{id}/start` | order:progress | — |
+| PATCH | `/api/v1/clinic/orders/{id}/items/{itemId}/status` | order:progress | ItemStatusDto |
+| POST | `/api/v1/clinic/orders/{id}/complete` | order:progress | — |
+
+## Admin: Orders
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/orders` | order:read-all | — |
+| GET | `/api/v1/admin/orders/{id}` | order:read-all | — |
+
+## Partner
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| POST | `/api/v1/partner/orders/{id}/depart` | order:progress | — |
+| POST | `/api/v1/partner/orders/{id}/arrival/upload-init` | order:progress | ArrivalUploadInitDto |
+| POST | `/api/v1/partner/orders/{id}/arrive` | order:progress | ArriveDto |
+| POST | `/api/v1/partner/orders/{id}/location` | order:progress | VisitLocationDto |
+| GET | `/api/v1/partner/me` | authenticated | — |
+| GET | `/api/v1/partner/facility/profile` | clinic:profile:read | — |
+| PATCH | `/api/v1/partner/facility/profile` | clinic:profile:update | UpdateFacilityProfileDto |
+| GET | `/api/v1/partner/facility/responsible-person` | clinic:profile:read | — |
+| PUT | `/api/v1/partner/facility/responsible-person` | clinic:profile:update | ResponsiblePersonDto |
+| PUT | `/api/v1/partner/availability` | schedule:manage | PartnerAvailabilityDto |
+| POST | `/api/v1/partner/register/facility` | public | PartnerFacilityRegistrationDto |
+
+## Clinic: Availability
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/clinic/schedules` | schedule:read | — |
+| POST | `/api/v1/clinic/schedules` | schedule:manage | CreateScheduleDto |
+| PATCH | `/api/v1/clinic/schedules/{id}` | schedule:manage | UpdateScheduleDto |
+| GET | `/api/v1/clinic/schedule-blocks` | schedule:read | — |
+| POST | `/api/v1/clinic/schedule-blocks` | schedule:manage | CreateBlockDto |
+| DELETE | `/api/v1/clinic/schedule-blocks/{id}` | schedule:manage | — |
+| GET | `/api/v1/clinic/slots` | schedule:read | — |
+
+## Public: Catalog
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/public/facilities/{id}/slots` | public | — |
+| GET | `/api/v1/public/facilities` | public | — |
+| GET | `/api/v1/public/facilities/{id}` | public | — |
+| GET | `/api/v1/public/facilities/{id}/practitioners` | public | — |
+| GET | `/api/v1/public/facilities/{id}/offerings` | public | — |
+
+## Documents
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| PUT | `/api/v1/documents/{id}/upload` | Signed token | application/pdf, image/jpeg, image/png |
+| GET | `/api/v1/documents/{id}/content` | Signed token | — |
+
+## Partner: Wallet
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/partner/wallet` | wallet:read | — |
+| GET | `/api/v1/partner/wallet/ledger` | wallet:read | — |
+| GET | `/api/v1/partner/withdrawals` | wallet:read | — |
+| POST | `/api/v1/partner/withdrawals` | wallet:withdraw | CreateWithdrawalDto |
+
+## Admin: Finance
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/finance/settings` | finance:read | — |
+| PUT | `/api/v1/admin/finance/settings` | finance:manage | FinanceSettingsDto |
+| GET | `/api/v1/admin/withdrawals` | finance:read | — |
+| POST | `/api/v1/admin/withdrawals/{id}/reveal` | finance:manage | — |
+| POST | `/api/v1/admin/withdrawals/{id}/approve` | finance:manage | ApproveWithdrawalDto |
+| POST | `/api/v1/admin/withdrawals/{id}/reject` | finance:manage | RejectWithdrawalDto |
+| GET | `/api/v1/admin/refunds` | finance:read | — |
+| POST | `/api/v1/admin/refunds/{id}/complete` | finance:manage | CompleteRefundDto |
+
+## Payments
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| POST | `/api/v1/bookings/{code}/payment` | Booking API key | — |
+| POST | `/api/v1/payments/midtrans/notification` | public | — |
 
 ## Dashboard
 
@@ -219,13 +337,6 @@ Total: **188 operasi**. Path sudah menyertakan prefix API.
 | PATCH | `/api/v1/clinic/profile/media/{id}` | clinic:profile:update | MediaUpdateDto |
 | DELETE | `/api/v1/clinic/profile/media/{id}` | clinic:profile:update | — |
 
-## Documents
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| PUT | `/api/v1/documents/{id}/upload` | Signed token | application/pdf, image/jpeg, image/png |
-| GET | `/api/v1/documents/{id}/content` | Signed token | — |
-
 ## Admin: Practitioners
 
 | Method | Endpoint | Akses / permission | Request body |
@@ -287,103 +398,4 @@ Total: **188 operasi**. Path sudah menyertakan prefix API.
 | POST | `/api/v1/clinic/offerings/{id}/publish` | offering:publish | — |
 | POST | `/api/v1/clinic/offerings/{id}/unpublish` | offering:publish | — |
 | POST | `/api/v1/clinic/offerings/{id}/archive` | offering:update | — |
-
-## Public: Catalog
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| GET | `/api/v1/public/facilities` | public | — |
-| GET | `/api/v1/public/facilities/{id}` | public | — |
-| GET | `/api/v1/public/facilities/{id}/practitioners` | public | — |
-| GET | `/api/v1/public/facilities/{id}/offerings` | public | — |
-| GET | `/api/v1/public/facilities/{id}/slots` | public | — |
-
-## Clinic: Availability
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| GET | `/api/v1/clinic/schedules` | schedule:read | — |
-| POST | `/api/v1/clinic/schedules` | schedule:manage | CreateScheduleDto |
-| PATCH | `/api/v1/clinic/schedules/{id}` | schedule:manage | UpdateScheduleDto |
-| GET | `/api/v1/clinic/schedule-blocks` | schedule:read | — |
-| POST | `/api/v1/clinic/schedule-blocks` | schedule:manage | CreateBlockDto |
-| DELETE | `/api/v1/clinic/schedule-blocks/{id}` | schedule:manage | — |
-| GET | `/api/v1/clinic/slots` | schedule:read | — |
-
-## Bookings
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| POST | `/api/v1/bookings` | Booking API key | CreateBookingDto |
-
-## Clinic: Orders
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| GET | `/api/v1/clinic/orders` | order:read | — |
-| GET | `/api/v1/clinic/orders/{id}` | order:read | — |
-| POST | `/api/v1/clinic/orders/{id}/approve` | order:approve | — |
-| POST | `/api/v1/clinic/orders/{id}/reject` | order:approve | RejectOrderDto |
-| POST | `/api/v1/clinic/orders/{id}/cancel` | order:approve | CancelOrderDto |
-| GET | `/api/v1/clinic/orders/{id}/assignable-practitioners` | order:assign | — |
-| POST | `/api/v1/clinic/orders/{id}/assignments` | order:assign | AssignPractitionerDto |
-| DELETE | `/api/v1/clinic/orders/{id}/assignments/{assignmentId}` | order:assign | — |
-| GET | `/api/v1/clinic/orders/{id}/reschedule-slots` | order:approve | — |
-| POST | `/api/v1/clinic/orders/{id}/reschedule` | order:approve | RescheduleOrderDto |
-| POST | `/api/v1/clinic/orders/{id}/no-show` | order:progress | NoShowOrderDto |
-| POST | `/api/v1/clinic/orders/{id}/start` | order:progress | — |
-| PATCH | `/api/v1/clinic/orders/{id}/items/{itemId}/status` | order:progress | ItemStatusDto |
-| POST | `/api/v1/clinic/orders/{id}/complete` | order:progress | — |
-
-## Admin: Orders
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| GET | `/api/v1/admin/orders` | order:read-all | — |
-| GET | `/api/v1/admin/orders/{id}` | order:read-all | — |
-
-## Partner
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| POST | `/api/v1/partner/orders/{id}/depart` | order:progress | — |
-| POST | `/api/v1/partner/orders/{id}/arrival/upload-init` | order:progress | ArrivalUploadInitDto |
-| POST | `/api/v1/partner/orders/{id}/arrive` | order:progress | ArriveDto |
-| POST | `/api/v1/partner/orders/{id}/location` | order:progress | VisitLocationDto |
-| GET | `/api/v1/partner/me` | authenticated | — |
-| GET | `/api/v1/partner/facility/profile` | clinic:profile:read | — |
-| PATCH | `/api/v1/partner/facility/profile` | clinic:profile:update | UpdateFacilityProfileDto |
-| GET | `/api/v1/partner/facility/responsible-person` | clinic:profile:read | — |
-| PUT | `/api/v1/partner/facility/responsible-person` | clinic:profile:update | ResponsiblePersonDto |
-| PUT | `/api/v1/partner/availability` | schedule:manage | PartnerAvailabilityDto |
-| POST | `/api/v1/partner/register/facility` | public | PartnerFacilityRegistrationDto |
-
-## Partner: Wallet
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| GET | `/api/v1/partner/wallet` | wallet:read | — |
-| GET | `/api/v1/partner/wallet/ledger` | wallet:read | — |
-| GET | `/api/v1/partner/withdrawals` | wallet:read | — |
-| POST | `/api/v1/partner/withdrawals` | wallet:withdraw | CreateWithdrawalDto |
-
-## Admin: Finance
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| GET | `/api/v1/admin/finance/settings` | finance:read | — |
-| PUT | `/api/v1/admin/finance/settings` | finance:manage | FinanceSettingsDto |
-| GET | `/api/v1/admin/withdrawals` | finance:read | — |
-| POST | `/api/v1/admin/withdrawals/{id}/reveal` | finance:manage | — |
-| POST | `/api/v1/admin/withdrawals/{id}/approve` | finance:manage | ApproveWithdrawalDto |
-| POST | `/api/v1/admin/withdrawals/{id}/reject` | finance:manage | RejectWithdrawalDto |
-| GET | `/api/v1/admin/refunds` | finance:read | — |
-| POST | `/api/v1/admin/refunds/{id}/complete` | finance:manage | CompleteRefundDto |
-
-## Payments
-
-| Method | Endpoint | Akses / permission | Request body |
-|---|---|---|---|
-| POST | `/api/v1/bookings/{code}/payment` | Booking API key | — |
-| POST | `/api/v1/payments/midtrans/notification` | public | — |
 

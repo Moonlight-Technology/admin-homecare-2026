@@ -153,20 +153,24 @@ Semua dari pembacaan kode. Poin 1-3 belum diuji; poin 4-5 terlihat langsung.
 | 4 | `dd()` tertinggal di `orderCompleted` dan `ListOrderComplate` | `OrderController`, `MitraTransactionController` | Tidak dibawa; sisi partner sudah ditulis ulang |
 | 5 | Endpoint melayani siapa pun tanpa cek kepemilikan (mis. `add/doctor` menerima `hospital_id` dari body) | `routes/api.php` | Default deny + `@RequireCustomer()` + cek `order.customerId = token.sub` di tiap route order |
 
-## 7. Keputusan yang dibutuhkan
+## 7. Keputusan
 
-| ID | Keputusan | Pilihan | Rekomendasi (belum dikonfirmasi bisnis) | Menahan |
+**2026-12-09: pemilik produk meminta semua rekomendasi diambil.** Dua di antaranya adalah asumsi kerja karena datanya belum ada, ditandai di kolom Status.
+
+| ID | Keputusan | Hasil | Status | Berlaku di |
 |---|---|---|---|---|
-| C1 | Bayar sebelum atau sesudah faskes approve | A: bayar setelah approve. B: bayar kapan saja (perilaku NestJS sekarang) | A untuk mengurangi refund; B jika bisnis ingin kepastian bayar | Fase 3 (alur layar) |
-| C2 | Wallet customer dan withdraw | A: pertahankan. B: hapus, refund ke metode bayar asal via Midtrans | B: tidak ada kewajiban saldo customer, tidak ada risiko tarik tunai. Butuh keputusan untuk saldo lama customer (ETL) | Fase 4, Fase 6 |
-| C3 | Voucher: siapa yang menanggung diskon, dan apakah komisi dihitung dari harga sebelum diskon | Platform / faskes / bagi | Platform menanggung; komisi dari `itemSubtotal` | Fase 4 |
-| C4 | Kebijakan batal oleh customer dan refund (penuh/parsial/tidak, batas waktu) | bebas | Tentukan dulu tabel kebijakan sebelum membuat O4 | Fase 3 |
-| C5 | Batas waktu respon mitra (`ORDER_APPROVAL_EXPIRY_*`) | `after_creation` N menit, `at_visit` | `after_creation`; nilai awal mengikuti Laravel (60 menit setelah bayar) | Fase 3 |
-| C6 | Cutover app: big-bang vs bertahap | lihat D6 plan partner | Big-bang dengan force update, jendela sepi order | Fase 6 |
-| C7 | Riwayat order lama dimigrasi atau diarsipkan | Migrasi / arsip baca-saja | Migrasi (customer biasa melihat riwayat di app) | Fase 6 |
-| D1 | Nakes mandiri (`hcp`) ikut atau tidak | ikut / faskes dulu | Mengikuti D1 partner. Tab nakes di app disembunyikan sampai selesai | Fase 5 |
-| D4 | Hasil pemeriksaan boleh disimpan di platform | ya (enkripsi, akses terbatas) / tidak | Perlu revisi spec §7 NestJS | O8 |
-| D5 | Telekonsultasi dan chat Firestore | masuk / keluar | Keluar dulu; sembunyikan menu konsultasi | Fase 5 |
+| C1 | Bayar sebelum atau sesudah faskes approve | **C: bayar dulu, faskes hanya melihat dan menyetujui order yang sudah lunas** (seperti Laravel) | Diputuskan | Fase 3. Dibuat sebagai `ORDER_PAYMENT_MODE=pay_first` (default `any` agar lingkungan lama tidak berubah; nyalakan saat cutover) |
+| C2 | Wallet customer dan withdraw | **C: saldo lama dikunci dan bisa ditarik sekali, refund baru ke metode bayar asal (manual via Midtrans)** | Diputuskan, **total saldo lama belum diketahui** (Q1) | Fase 4 dan 6. Wallet customer tidak dibuat di NestJS |
+| C3 | Voucher: siapa menanggung diskon | Platform menanggung; komisi dari `itemSubtotal` | **Asumsi kerja**, belum dibahas dengan bisnis | Fase 4 |
+| C4 | Batal oleh customer | **Hanya sebelum faskes approve; refund penuh otomatis bila sudah dibayar.** Setelah approve: hubungi faskes | Diputuskan | Fase 3 (`POST customer/orders/{code}/cancel`) |
+| C5 | Batas waktu respon faskes | **Mode baru `after_payment`: hitungan dari saat pembayaran lunas**, nilai awal 60 menit (angka Laravel, belum divalidasi) | Diputuskan | Fase 3 (`ORDER_APPROVAL_EXPIRY_MODE=after_payment`, `Order.paidAt`) |
+| C6 | Cutover app | **Big-bang dengan force update, jendela sepi order.** Rollback: proxy kembali ke Laravel | Diputuskan | Fase 6 |
+| C7 | Riwayat order lama | Dimigrasi, bukan diarsipkan | Diputuskan | Fase 6 |
+| D1 | Nakes mandiri (`hcp`) | **Keluar dulu.** Laravel tetap hidup untuk `hcp`, jadi pensiun Laravel tertunda sampai Fase 5 | **Asumsi kerja**: rekomendasinya bersyarat pada angka Q6 dan Q8, yang belum ada. Tinjau ulang saat angkanya masuk | Fase 5, Fase 7 |
+| D4 | Hasil pemeriksaan di platform | Belum diputuskan | Terbuka | O8 |
+| D5 | Telekonsultasi dan chat Firestore | **Keluar dulu**; menu konsultasi disembunyikan, order konsultasi yang berjalan diselesaikan sebelum cutover | Diputuskan. Catatan di bawah tetap berlaku (ID `customerId` di Firestore, aturan akses) | Fase 5 |
+
+Akibat C1 yang perlu diketahui: order yang belum dibayar tidak punya batas waktu (jam approval baru mulai saat bayar) dan tidak menahan slot (slot baru ditahan saat approve), jadi tidak ada yang perlu dibersihkan. Pembersihan order lama yang tidak pernah dibayar adalah keputusan terpisah dan belum dibuat.
 
 ### Temuan verifikasi D5 (2026-12-08, dari kode app)
 

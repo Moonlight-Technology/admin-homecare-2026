@@ -11,6 +11,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { CustomerOrdersModule } from './modules/customer-orders/customer-orders.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FacilitiesModule } from './modules/facilities/facilities.module';
@@ -33,6 +34,7 @@ import { UsersModule } from './modules/users-access/users.module';
     AuthModule,
     UsersModule,
     CustomersModule,
+    CustomerOrdersModule,
     DashboardModule,
     MasterDataModule,
     FacilitiesModule,

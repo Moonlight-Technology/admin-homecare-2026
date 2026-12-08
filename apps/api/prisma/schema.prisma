@@ -321,6 +321,7 @@ model Customer {
   region        Region                  @relation(fields: [regionCode], references: [code], onDelete: Restrict)
   refreshTokens CustomerRefreshToken[]
   otpChallenges CustomerOtpChallenge[]
+  patients      Patient[]
 
   @@index([regionCode])
   @@map("customers")
@@ -364,6 +365,25 @@ model CustomerOtpChallenge {
 
   @@index([customerId, purpose, createdAt])
   @@map("customer_otp_challenges")
+}
+
+/// Someone a customer books for: themselves (`isSelf`, one per customer) or a person they enter. Only what the clinic
+/// needs to serve the visit; no clinical data. Orders keep their own snapshot, so editing a patient never rewrites history.
+model Patient {
+  id         String    @id @default(uuid()) @db.Uuid
+  customerId String    @db.Uuid
+  name       String
+  phone      String?
+  sex        Gender?
+  birthDate  DateTime? @db.Date
+  isSelf     Boolean   @default(false)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("patients")
 }
 
 // ─── Vouchers ────────────────────────────────────────────────────────────────
@@ -1008,6 +1028,8 @@ model Order {
   grandTotal             Decimal          @db.Decimal(14, 2)
   status                 OrderStatus      @default(PENDING_APPROVAL)
   paymentStatus          PaymentStatus    @default(NOT_CONFIGURED)
+  /// When the first payment for this order settled; starts the approval clock in `after_payment` expiry mode.
+  paidAt                 DateTime?        @db.Timestamptz(3)
   assignmentStatus       AssignmentStatus @default(UNASSIGNED)
   rejectionReason        String?
   /// Homecare travel progress (partner app). Last location is a live position only, not a track history.
@@ -1038,6 +1060,7 @@ model Order {
 
   @@index([providerId, status])
   @@index([facilityId, status])
+  @@index([customerId, createdAt])
   @@index([scheduledAt])
   @@index([status])
   @@map("orders")
