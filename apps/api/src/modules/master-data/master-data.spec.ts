@@ -149,8 +149,9 @@ describe('master data controllers', () => {
   });
 
   it('guards reads with master:read and writes with master:write', () => {
-    // The public options endpoint is checked separately below.
-    for (const controller of all.filter((candidate) => candidate !== controllers.PublicMasterOptionsController)) {
+    // The public endpoints are checked separately below.
+    const publicControllers = [controllers.PublicMasterOptionsController, controllers.PublicRegionsController];
+    for (const controller of all.filter((candidate) => !publicControllers.includes(candidate as never))) {
       for (const name of Object.getOwnPropertyNames(controller.prototype).filter((key) => key !== 'constructor' && !key.startsWith('assert'))) {
         const rule = Reflect.getMetadata(ACCESS_KEY, controller.prototype[name as keyof object]) as AccessRule | undefined;
         expect(rule?.kind).toBe('platform');
@@ -164,5 +165,11 @@ describe('master data controllers', () => {
     const rule = Reflect.getMetadata(ACCESS_KEY, controllers.PublicMasterOptionsController.prototype.options) as AccessRule;
     expect(rule.kind).toBe('public');
     expect(Object.getOwnPropertyNames(controllers.PublicMasterOptionsController.prototype)).toEqual(['constructor', 'options']);
+  });
+
+  it('exposes only a read-only region lookup publicly', () => {
+    const rule = Reflect.getMetadata(ACCESS_KEY, controllers.PublicRegionsController.prototype.list) as AccessRule;
+    expect(rule.kind).toBe('public');
+    expect(Object.getOwnPropertyNames(controllers.PublicRegionsController.prototype)).toEqual(['constructor', 'list']);
   });
 });

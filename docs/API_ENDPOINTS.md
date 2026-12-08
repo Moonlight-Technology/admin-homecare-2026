@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **177 operasi**. Path sudah menyertakan prefix API.
+Total: **186 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -60,6 +60,24 @@ Total: **177 operasi**. Path sudah menyertakan prefix API.
 | PATCH | `/api/v1/clinic/staff/{id}` | staff:manage | UpdateStaffRoleDto |
 | POST | `/api/v1/clinic/staff/{id}/access` | staff:manage | StaffAccessDto |
 | POST | `/api/v1/clinic/staff/{id}/resend-invitation` | staff:manage | — |
+
+## Customer auth
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| POST | `/api/v1/customer/auth/register` | public | CustomerRegisterDto |
+| POST | `/api/v1/customer/auth/login` | public | CustomerLoginDto |
+| POST | `/api/v1/customer/auth/refresh` | public | CustomerRefreshDto |
+| POST | `/api/v1/customer/auth/logout` | public | CustomerRefreshDto |
+| POST | `/api/v1/customer/auth/otp/send` | customer | CustomerSendOtpDto |
+| POST | `/api/v1/customer/auth/otp/verify` | customer | CustomerVerifyOtpDto |
+
+## Customer
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/customer/me` | customer | — |
+| PATCH | `/api/v1/customer/me` | customer | CustomerUpdateProfileDto |
 
 ## Dashboard
 
@@ -143,6 +161,12 @@ Total: **177 operasi**. Path sudah menyertakan prefix API.
 | Method | Endpoint | Akses / permission | Request body |
 |---|---|---|---|
 | GET | `/api/v1/public/master-options` | public | — |
+
+## Public: Regions
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/public/regions` | public | — |
 
 ## Clinic registration
 

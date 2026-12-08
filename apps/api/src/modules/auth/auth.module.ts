@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthContextService } from '../../common/access/auth-context.service';
+import { CustomerContextService } from '../../common/access/customer-context.service';
 import { SameOriginGuard } from '../../common/access/same-origin.guard';
 import { AccountTokensService } from './account-tokens.service';
 import { AuthController } from './auth.controller';
@@ -24,7 +25,7 @@ import { PasswordService } from './password.service';
     }),
   ],
   controllers: [AuthController, PartnerAuthController, MeController],
-  providers: [AuthService, PasswordService, AuthContextService, SameOriginGuard, AccountTokensService, OtpService],
-  exports: [AuthContextService, PasswordService, AccountTokensService, AuthService],
+  providers: [AuthService, PasswordService, AuthContextService, CustomerContextService, SameOriginGuard, AccountTokensService, OtpService],
+  exports: [JwtModule, AuthContextService, CustomerContextService, PasswordService, AccountTokensService, AuthService],
 })
 export class AuthModule {}

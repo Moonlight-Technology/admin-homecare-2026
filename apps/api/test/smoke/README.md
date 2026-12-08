@@ -140,3 +140,18 @@ Set `$env:SMOKE_ONLY_PARTNER = '1'` (or `SMOKE_INCLUDE_PARTNER` to add it to a f
 detection, logout, `partner/me`, profile and open/closed switch with audit, OTP (cooldown, wrong code, replay, cross-user),
 and the homecare visit (unassigned and on-site refusals, concurrent depart, location, photo upload, arrive, stage
 filters, cross-clinic 404s). Keep it under 5 partner logins per minute (route throttle).
+
+## Customer app API (isolated PostgreSQL + real HTTP)
+
+```powershell
+$env:SMOKE_ALLOW_ISOLATED_SCHEMA = '1'
+$env:SMOKE_ONLY_CUSTOMER = '1'
+node --env-file=.env test/smoke/practitioner-documents.mjs
+```
+
+Same isolated-schema runner as above (random schema, migrations applied only there, disposable API, dev-echo OTP, no real SMS).
+`customer-api.mjs` covers regions (public lookup), register, duplicate phone/email, phone login in `08…`/`+62…` forms, the SMS
+check, single-use refresh with reuse detection, logout, profile update, changing the number only after a verified code,
+suspension taking effect at once, and token isolation (customer tokens refused on staff and partner routes, and the other way
+round). Login, register and OTP sends are limited to 5 per minute and a new code needs a 60 s gap, so the scenario pauses
+once for 61 s. It has not been run yet as of 2026-12-08.

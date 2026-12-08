@@ -105,7 +105,7 @@ export class OtpService {
   }
 }
 
-function normalizePhone(input: string) {
+export function normalizePhone(input: string) {
   try {
     return normalizeIndonesianPhone(input);
   } catch (error) {

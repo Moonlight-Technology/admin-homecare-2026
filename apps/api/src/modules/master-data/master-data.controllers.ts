@@ -197,6 +197,19 @@ export class PublicMasterOptionsController {
   }
 }
 
+/** Region pickers for sign-up and addresses. Reference data only; level 1 province … level 4 village. */
+@ApiTags('Public: Regions')
+@Controller('public/regions')
+export class PublicRegionsController {
+  constructor(private readonly regions: RegionsService) {}
+
+  @Get()
+  @Public()
+  list(@Query() query: RegionQueryDto) {
+    return this.regions.listPublic(query);
+  }
+}
+
 @ApiTags('Master data: Regions')
 @ApiBearerAuth()
 @Controller('admin/master/regions')

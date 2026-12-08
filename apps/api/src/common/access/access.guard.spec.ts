@@ -1,10 +1,11 @@
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AppError } from '../errors/app-error';
-import { AccessGuard, bearerToken, checkRule } from './access.guard';
+import { AccessGuard, bearerToken, checkCustomerRule, checkRule } from './access.guard';
 import { ACCESS_KEY, type AccessRule } from './access.decorators';
-import type { AuthContext } from './auth-context';
+import type { AuthContext, CustomerContext } from './auth-context';
 import type { AuthContextService } from './auth-context.service';
+import type { CustomerContextService } from './customer-context.service';
 
 const clinicUser: AuthContext = {
   userId: 'u-clinic',
@@ -30,7 +31,8 @@ function contextFor(rule: AccessRule | undefined, headers: Record<string, string
 
 describe('AccessGuard', () => {
   const authContext = { fromAccessToken: jest.fn(async () => clinicUser) } as unknown as AuthContextService;
-  const guard = new AccessGuard(new Reflector(), authContext);
+  const customerContext = { fromAccessToken: jest.fn(async (): Promise<CustomerContext> => ({ customerId: 'c1', phone: '6281234567890', name: 'Customer', phoneVerified: true })) } as unknown as CustomerContextService;
+  const guard = new AccessGuard(new Reflector(), authContext, customerContext);
 
   it('lets public routes through without a token', async () => {
     await expect(guard.canActivate(contextFor({ kind: 'public' }).context)).resolves.toBe(true);
@@ -50,6 +52,38 @@ describe('AccessGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(authContext.fromAccessToken).toHaveBeenCalledWith('token', 'facility-a');
     expect(request.auth).toBe(clinicUser);
+  });
+});
+
+describe('AccessGuard: customer routes', () => {
+  const authContext = { fromAccessToken: jest.fn(async () => clinicUser) } as unknown as AuthContextService;
+  const customer: CustomerContext = { customerId: 'c1', phone: '6281234567890', name: 'Customer', phoneVerified: true };
+  const customerContext = { fromAccessToken: jest.fn(async () => customer) } as unknown as CustomerContextService;
+  const guard = new AccessGuard(new Reflector(), authContext, customerContext);
+
+  it('resolves a customer rule from the customer token and never loads a staff identity', async () => {
+    const { context, request } = contextFor({ kind: 'customer', requireVerifiedPhone: false }, { authorization: 'Bearer token' });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(customerContext.fromAccessToken).toHaveBeenCalledWith('token');
+    expect(authContext.fromAccessToken).not.toHaveBeenCalled();
+    expect(request.customer).toBe(customer);
+    expect(request.auth).toBeUndefined();
+  });
+
+  it('rejects a customer route without a bearer token', async () => {
+    await expect(guard.canActivate(contextFor({ kind: 'customer', requireVerifiedPhone: false }).context)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  it('refuses an unverified phone only where the route asks for a verified one', () => {
+    const unverified = { ...customer, phoneVerified: false };
+    expect(checkCustomerRule({ kind: 'customer', requireVerifiedPhone: false }, unverified)).toBe(true);
+    expect(() => checkCustomerRule({ kind: 'customer', requireVerifiedPhone: true }, unverified)).toThrow(AppError);
+    expect(() => checkCustomerRule({ kind: 'customer', requireVerifiedPhone: true }, unverified)).toThrow(expect.objectContaining({ code: 'CUSTOMER_PHONE_NOT_VERIFIED', status: 403 }));
+    expect(checkCustomerRule({ kind: 'customer', requireVerifiedPhone: true }, customer)).toBe(true);
+  });
+
+  it('never lets a staff identity satisfy a customer rule', () => {
+    expect(() => checkRule({ kind: 'customer', requireVerifiedPhone: false }, clinicUser)).toThrow(AppError);
   });
 });
 

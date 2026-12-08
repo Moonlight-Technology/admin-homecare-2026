@@ -286,6 +286,86 @@ model OtpChallenge {
   @@map("otp_challenges")
 }
 
+// ─── Customers (patient app) ─────────────────────────────────────────────────
+// Customers are a separate identity from `User`: they never get memberships, roles or permissions, and their
+// access tokens (typ `customer-access`) are refused by every staff route.
+
+enum CustomerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Customer {
+  id              String         @id @default(uuid()) @db.Uuid
+  /// Normalised 628… number. Login identifier. Unique across customers.
+  phone           String         @unique
+  phoneVerifiedAt DateTime?      @db.Timestamptz(3)
+  email           String?        @unique
+  passwordHash    String
+  name            String
+  username        String?
+  birthDate       DateTime       @db.Date
+  placeOfBirth    String?
+  address         String
+  /// Deepest region (level 4); province, city and district follow from its parents.
+  regionCode      String
+  postalCode      String
+  status          CustomerStatus @default(ACTIVE)
+  /// `customers.id` in the Laravel backend. Kept for the data migration and for Firestore consultation rooms,
+  /// which store the old numeric id as `customerId`.
+  legacyId        Int?           @unique
+  lastLoginAt     DateTime?      @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  region        Region                  @relation(fields: [regionCode], references: [code], onDelete: Restrict)
+  refreshTokens CustomerRefreshToken[]
+  otpChallenges CustomerOtpChallenge[]
+
+  @@index([regionCode])
+  @@map("customers")
+}
+
+/// Opaque refresh tokens for the customer app, stored hashed. Rotated on every use; a reused token revokes its family.
+model CustomerRefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  customerId String    @db.Uuid
+  familyId   String    @db.Uuid
+  tokenHash  String    @unique
+  deviceId   String?
+  deviceName String?
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  replacedBy String?   @db.Uuid
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([familyId])
+  @@map("customer_refresh_tokens")
+}
+
+/// SMS code for a signed-in customer. Same rules as `OtpChallenge`: keyed hash only, newest code wins, limited attempts.
+model CustomerOtpChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  customerId String     @db.Uuid
+  purpose    OtpPurpose
+  phone      String
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @db.Timestamptz(3)
+  consumedAt DateTime?  @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, purpose, createdAt])
+  @@map("customer_otp_challenges")
+}
+
 /// One-time, time-limited account tokens (password reset, invitation), stored hashed (AC-SEC-01).
 model PasswordResetToken {
   id        String              @id @default(uuid()) @db.Uuid
@@ -483,8 +563,9 @@ model Region {
   parentCode String?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
-  parent   Region?  @relation("RegionHierarchy", fields: [parentCode], references: [code], onDelete: Restrict)
-  children Region[] @relation("RegionHierarchy")
+  parent    Region?    @relation("RegionHierarchy", fields: [parentCode], references: [code], onDelete: Restrict)
+  children  Region[]   @relation("RegionHierarchy")
+  customers Customer[]
 
   @@index([parentCode])
   @@index([level])
