@@ -154,4 +154,4 @@ Same isolated-schema runner as above (random schema, migrations applied only the
 check, single-use refresh with reuse detection, logout, profile update, changing the number only after a verified code,
 suspension taking effect at once, and token isolation (customer tokens refused on staff and partner routes, and the other way
 round). Login, register and OTP sends are limited to 5 per minute and a new code needs a 60 s gap, so the scenario pauses
-once for 61 s. It has not been run yet as of 2026-12-08.
+once for 61 s. Last run 2026-12-08 against a throwaway schema on the configured dev database: 71 checks passed and the schema was removed.

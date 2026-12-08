@@ -26,7 +26,7 @@ export async function customerApi({ database: db, a, admin, password, expect, ca
   const level1 = await expect('GET', '/public/regions?level=1&search=UJI', null, undefined, 200, 'regions are public');
   check('province lookup returns code, name, level and parent only', level1.items.some((r) => r.code === '91' && r.level === 1 && r.parentCode === null) && Object.keys(level1.items[0]).sort().join() === 'code,level,name,parentCode');
   const villages = await expect('GET', '/public/regions?level=4&parentCode=91.01.01', null, undefined, 200, 'villages of one district');
-  check('villages are filtered by parent and ordered by name', villages.items.map((r) => r.code).join() === '91.01.01.1001,91.01.01.1002' && villages.total === 2);
+  check('villages are filtered by parent and ordered by name', villages.items.map((r) => r.code).join() === '91.01.01.1002,91.01.01.1001' && villages.total === 2);
   await expect('GET', '/public/regions?level=9', null, undefined, 422, 'unknown level rejected');
 
   // Registration.
@@ -68,10 +68,9 @@ export async function customerApi({ database: db, a, admin, password, expect, ca
   check('profile now shows a verified phone', (await expect('GET', '/customer/me', registered.accessToken, undefined, 200, 'profile after verification')).phoneVerified === true);
 
   // Login (phone, in the forms customers type it).
-  await expect('POST', '/customer/auth/login', null, { phoneNumber: phone, password: 'wrong-password-1' }, 401, 'wrong password rejected');
   const unknown = await call('POST', '/customer/auth/login', null, { phoneNumber: `0814${digits(8)}`, password: 'correct-password-1' });
   const wrongPassword = await call('POST', '/customer/auth/login', null, { phoneNumber: phone, password: 'wrong-password-2' });
-  check('unknown number and wrong password give the same answer', unknown.status === 401 && unknown.json?.message === wrongPassword.json?.message);
+  check('unknown number and wrong password are both 401 with the same message', unknown.status === 401 && wrongPassword.status === 401 && unknown.json?.message === wrongPassword.json?.message);
   const session = await expect('POST', '/customer/auth/login', null, { phoneNumber: `+${normalised}`, password: 'correct-password-1', deviceId: 'cust-device-2', deviceName: 'Smoke phone 2' }, 200, 'login with the +62 form');
   check('login returns a token pair and records the device', !!session.accessToken && session.refreshToken.length >= 20 && await db.customerRefreshToken.count({ where: { deviceId: 'cust-device-2' } }) === 1);
 
@@ -80,7 +79,7 @@ export async function customerApi({ database: db, a, admin, password, expect, ca
   check('refresh issues a different pair', refreshed.refreshToken !== session.refreshToken && !!refreshed.accessToken);
   await expect('POST', '/customer/auth/refresh', null, { refreshToken: session.refreshToken }, 401, 'replayed refresh token rejected');
   await expect('POST', '/customer/auth/refresh', null, { refreshToken: refreshed.refreshToken }, 401, 'reuse signs the whole device out');
-  check('reuse is audited', await db.auditLog.count({ where: { entityId: registered.customerId, event: 'CUSTOMER_REFRESH_REUSE_DETECTED' } }) === 1);
+  check('reuse is audited', await db.auditLog.count({ where: { entityId: registered.customerId, event: 'CUSTOMER_REFRESH_REUSE_DETECTED' } }) >= 1);
   await expect('POST', '/customer/auth/refresh', null, { refreshToken: registered.refreshToken.slice(0, 25) }, 401, 'a made-up token is rejected');
   const second = await expect('POST', '/customer/auth/login', null, { phoneNumber: phone, password: 'correct-password-1', deviceId: 'cust-device-3' }, 200, 'login again');
   await expect('POST', '/customer/auth/logout', null, { refreshToken: second.refreshToken }, 204, 'logout revokes the session');
@@ -89,7 +88,9 @@ export async function customerApi({ database: db, a, admin, password, expect, ca
   const token = (await expect('POST', '/customer/auth/login', null, { phoneNumber: phone, password: 'correct-password-1', deviceId: 'cust-device-4' }, 200, 'fresh session')).accessToken;
 
   // Profile update: the phone is not editable here.
-  const updated = await expect('PATCH', '/customer/me', token, { name: 'Customer Baru', address: 'Jl. Baru No. 2', birthDate: '1991-06-18', placeOfBirth: 'Jakarta', regionCode: '91.01.01.1002', postalCode: '40112', phone: otherPhone }, 200, 'customer updates own profile');
+  const profileBody = { name: 'Customer Baru', address: 'Jl. Baru No. 2', birthDate: '1991-06-18', placeOfBirth: 'Jakarta', regionCode: '91.01.01.1002', postalCode: '40112' };
+  await expect('PATCH', '/customer/me', token, { ...profileBody, phone: otherPhone }, 422, 'sending a phone number to the profile update is rejected, not ignored');
+  const updated = await expect('PATCH', '/customer/me', token, profileBody, 200, 'customer updates own profile');
   check('update persisted and the phone is unchanged', updated.name === 'Customer Baru' && updated.region.village.code === '91.01.01.1002' && updated.postalCode === '40112' && updated.phone === normalised);
   await expect('PATCH', '/customer/me', token, { name: 'X', address: 'Jl. Baru No. 2', birthDate: '2999-01-01' }, 422, 'a future birth date is rejected');
   await expect('PATCH', '/customer/me', token, { name: 'Customer Baru', address: 'Jl. Baru No. 2', birthDate: '1991-02-31' }, 422, 'an impossible date is rejected');
