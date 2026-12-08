@@ -18,6 +18,8 @@ export function validateEnv(env: Record<string, unknown>) {
   const storageDriver = String(env.STORAGE_DRIVER || 'local');
   const expiryMode = String(env.ORDER_APPROVAL_EXPIRY_MODE || 'off');
   if (!['off', 'after_creation', 'after_payment', 'at_visit'].includes(expiryMode)) throw new Error('ORDER_APPROVAL_EXPIRY_MODE must be off, after_creation, after_payment, or at_visit.');
+  const unpaidMinutes = Number(env.ORDER_UNPAID_EXPIRY_MINUTES || 0);
+  if (!Number.isInteger(unpaidMinutes) || unpaidMinutes < 0 || unpaidMinutes > 525600) throw new Error('ORDER_UNPAID_EXPIRY_MINUTES must be 0 (off) or a whole number of minutes up to 525600.');
   const paymentMode = String(env.ORDER_PAYMENT_MODE || 'any');
   if (!['any', 'pay_first'].includes(paymentMode)) throw new Error('ORDER_PAYMENT_MODE must be any or pay_first.');
   const expiryMinutes = Number(env.ORDER_APPROVAL_EXPIRY_MINUTES || 0);
@@ -61,6 +63,7 @@ export function validateEnv(env: Record<string, unknown>) {
     ORDER_APPROVAL_EXPIRY_MODE: expiryMode,
     ORDER_APPROVAL_EXPIRY_MINUTES: expiryMinutes,
     ORDER_PAYMENT_MODE: paymentMode,
+    ORDER_UNPAID_EXPIRY_MINUTES: unpaidMinutes,
     ...(storageDriver === 'minio' ? { S3_REGION: String(env.S3_REGION || 'us-east-1'), S3_FORCE_PATH_STYLE: 'true' } : {}),
     STORAGE_DIR: String(env.STORAGE_DIR ?? './storage'),
     COOKIE_SECURE: env.COOKIE_SECURE === 'true',

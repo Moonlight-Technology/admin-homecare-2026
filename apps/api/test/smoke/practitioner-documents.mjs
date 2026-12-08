@@ -106,6 +106,7 @@ try {
     // Test policy only; never inherit or edit the operational expiry setting.
     // The customer-orders scenario runs pay-first with the approval clock counted from payment (1 minute).
     ORDER_PAYMENT_MODE: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? 'pay_first' : 'any',
+    ORDER_UNPAID_EXPIRY_MINUTES: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? '120' : '0',
     ORDER_APPROVAL_EXPIRY_MODE: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? 'after_payment' : process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? 'after_creation' : 'off',
     ORDER_APPROVAL_EXPIRY_MINUTES: process.env.SMOKE_ONLY_CUSTOMER_ORDERS === '1' ? '1' : process.env.SMOKE_INCLUDE_ORDER_EXPIRY === '1' ? '60' : '0',
   };
