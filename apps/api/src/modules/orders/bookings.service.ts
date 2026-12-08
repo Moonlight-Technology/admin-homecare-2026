@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AvailabilityService } from '../availability/availability.service';
 import { isPayFirst } from '../../common/order-policy';
+import { computeDiscount, liveVoucher } from '../../common/voucher-policy';
 import { enqueueOrderSubmitted } from '../notifications/order-events';
 import { OutboxService } from '../notifications/outbox.service';
 import type { CreateBookingDto } from './dto/order.dto';
@@ -76,7 +77,9 @@ export class BookingsService {
     // One visit, so one visit fee: the highest among the booked homecare services (working assumption, spec §1).
     const itemSubtotal = sumMoney(lines.map((line) => line.price.times(line.quantity)));
     const feeTotal = dto.mode === 'HOMECARE' ? lines.reduce((max, line) => (line.visitFee && line.visitFee.greaterThan(max) ? line.visitFee : max), new Prisma.Decimal(0)) : new Prisma.Decimal(0);
-    const grandTotal = itemSubtotal.plus(feeTotal).toDecimalPlaces(2);
+    const voucher = await this.voucherFor(dto.voucherCode, itemSubtotal, feeTotal);
+    const discountTotal = voucher?.discount ?? new Prisma.Decimal(0);
+    const grandTotal = itemSubtotal.plus(feeTotal).minus(discountTotal).toDecimalPlaces(2);
 
     try {
       const orderId = await this.prisma.$transaction(async (tx) => {
@@ -95,7 +98,9 @@ export class BookingsService {
             addressSnapshot: dto.mode === 'HOMECARE' && dto.address ? { ...dto.address } : Prisma.JsonNull,
             itemSubtotal,
             feeTotal,
+            discountTotal,
             grandTotal,
+            voucherSnapshot: voucher ? { code: voucher.code, name: voucher.name, type: voucher.type, value: voucher.value.toFixed(2) } : Prisma.JsonNull,
             status: 'PENDING_APPROVAL',
             idempotencyKey,
             items: {
@@ -113,7 +118,8 @@ export class BookingsService {
           },
           select: { id: true, code: true },
         });
-        await this.audit.record({ actorId: null, scope: 'SYSTEM' }, { event: 'ORDER_SUBMITTED', entityType: 'Order', entityId: order.id, facilityId: facility.id, after: { code: order.code, mode: dto.mode, scheduledAt, itemCount: lines.length, grandTotal } }, tx);
+        if (voucher) await tx.voucherRedemption.create({ data: { voucherId: voucher.id, customerId: dto.customerId, orderId: order.id, discount: voucher.discount } });
+        await this.audit.record({ actorId: null, scope: 'SYSTEM' }, { event: 'ORDER_SUBMITTED', entityType: 'Order', entityId: order.id, facilityId: facility.id, after: { code: order.code, mode: dto.mode, scheduledAt, itemCount: lines.length, grandTotal, ...(voucher ? { voucher: voucher.code, discount: voucher.discount.toFixed(2) } : {}) } }, tx);
         // In pay_first mode the clinic is told when the payment settles, not before.
         if (!isPayFirst(this.config)) await enqueueOrderSubmitted(tx, this.outbox, { id: order.id, code: order.code, facilityId: facility.id, facilityName: facility.displayName, scheduledAt, mode: dto.mode });
         return order.id;
@@ -133,9 +139,19 @@ export class BookingsService {
   async summary(orderId: string) {
     const order = await this.prisma.order.findUniqueOrThrow({
       where: { id: orderId },
-      select: { id: true, code: true, status: true, paymentStatus: true, mode: true, scheduledAt: true, timezone: true, currency: true, itemSubtotal: true, feeTotal: true, grandTotal: true, facilityId: true, createdAt: true, items: { select: { id: true, offeringId: true, nameSnapshot: true, priceSnapshot: true, quantity: true, durationMinutes: true } } },
+      select: { id: true, code: true, status: true, paymentStatus: true, mode: true, scheduledAt: true, timezone: true, currency: true, itemSubtotal: true, feeTotal: true, discountTotal: true, voucherSnapshot: true, grandTotal: true, facilityId: true, createdAt: true, items: { select: { id: true, offeringId: true, nameSnapshot: true, priceSnapshot: true, quantity: true, durationMinutes: true } } },
     });
     return order;
+  }
+
+  /** A live voucher and the discount it gives on this order; refuses a code that is not usable. */
+  private async voucherFor(code: string | undefined, itemSubtotal: Prisma.Decimal, feeTotal: Prisma.Decimal) {
+    if (!code) return null;
+    const voucher = await this.prisma.voucher.findFirst({ where: { code: code.trim().toUpperCase(), ...liveVoucher(new Date()) }, select: { id: true, code: true, name: true, type: true, value: true, maxDiscount: true, minimumOrder: true } });
+    if (!voucher) throw AppError.unprocessable('VOUCHER_INVALID', 'This voucher is not valid or has expired.', { fields: { voucherCode: ['voucher not found or expired'] } });
+    const result = computeDiscount(voucher, itemSubtotal, feeTotal);
+    if (!result.ok) throw AppError.unprocessable('VOUCHER_MINIMUM_NOT_MET', `This voucher needs at least Rp${result.minimumOrder.toFixed(0)} of services.`, { fields: { voucherCode: ['order is below the voucher minimum'] }, minimumOrder: result.minimumOrder.toFixed(2) });
+    return { ...voucher, discount: result.discount };
   }
 
   /** The visit must start on a schedule slot with room, fit its window, and miss blocks (no tentative hold, spec §15). */

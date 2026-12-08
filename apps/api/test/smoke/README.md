@@ -169,5 +169,4 @@ The runner starts its disposable API with `ORDER_PAYMENT_MODE=pay_first` and `OR
 orders, payment (open attempts are reused, so Midtrans is not called; notifications are signed locally), the clinic being
 told once at payment, approval ending the customer's right to cancel, tracking, cancelling a paid and an unpaid order with
 the refund, homecare visit fee and address, booking for someone else, and expiry counted from payment through the real
-worker (the scenario waits up to about 80 s). Last run 2026-12-09: 91 checks passed and the schema was removed.
-
+worker (the scenario waits up to about 80 s). From 2026-12-11 it also covers vouchers (discount on services only, minimums, expired and switched-off codes, one redemption per order, earning and commission before the discount) and reviews (one per completed order, clinic rating and masked public reviews). Last run 2026-12-11: 120 checks passed and the schema was removed.

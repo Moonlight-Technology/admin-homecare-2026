@@ -163,6 +163,60 @@ export async function customerOrders({ database: db, a, password, midtransKey, e
   check('a customer books for someone else', forOther.status === 201 && (await expect('GET', `/customer/orders/${forOther.json.code}`, one.token, undefined, 200, 'detail for someone else')).patientName === 'Siti Rahma');
   check('that person is stored as a patient of the customer', await db.patient.count({ where: { customerId: one.id, isSelf: false, name: 'Siti Rahma' } }) === 1);
 
+  // Vouchers: the discount comes off the services only, and the platform bears it.
+  const voucherRow = (code, extra = {}) => ({ code, name: `Voucher ${code}`, type: 'PERCENTAGE', value: '10', maxDiscount: '25000', expiresAt: new Date(Date.now() + 30 * DAY), ...extra });
+  await db.voucher.createMany({ data: [
+    voucherRow('PCT10', { minimumOrder: '100000' }),
+    voucherRow('FREE100', { value: '100', maxDiscount: null }),
+    voucherRow('HIGHMIN', { minimumOrder: '500000' }),
+    voucherRow('OLDONE', { expiresAt: new Date(Date.now() - DAY) }),
+    voucherRow('SWITCHEDOFF', { active: false }),
+  ] });
+  const withVoucher = await book(one, `key-${digits(10)}`, { scheduledAt: slotC, voucherCode: 'pct10' });
+  check('a voucher lowers what the customer pays (code is case-insensitive)', withVoucher.status === 201 && withVoucher.json?.itemSubtotal === '200000.00' && withVoucher.json?.discountTotal === '20000.00' && withVoucher.json?.grandTotal === '180000.00' && withVoucher.json?.voucher?.code === 'PCT10');
+  const voucherOrder = await db.order.findUniqueOrThrow({ where: { code: withVoucher.json.code } });
+  check('the redemption is recorded once, and the voucher is kept on the order', await db.voucherRedemption.count({ where: { orderId: voucherOrder.id, customerId: one.id } }) === 1 && voucherOrder.voucherSnapshot?.code === 'PCT10');
+  const voucherDetail = await expect('GET', `/customer/orders/${withVoucher.json.code}`, one.token, undefined, 200, 'detail of a discounted order');
+  check('detail shows the discount and the voucher', voucherDetail.discountTotal === '20000.00' && voucherDetail.voucher?.code === 'PCT10' && voucherDetail.grandTotal === '180000.00');
+  const free = await book(one, `key-${digits(10)}`, { mode: 'HOMECARE', scheduledAt: home.slots[1]?.startsAt ?? home.slots[0].startsAt, address, voucherCode: 'FREE100' });
+  check('a full discount still leaves the visit fee to pay', free.status === 201 && free.json?.discountTotal === '200000.00' && free.json?.grandTotal === '25000.00');
+  const invalid = await book(one, `key-${digits(10)}`, { voucherCode: 'NOSUCHCODE' });
+  check('an unknown voucher is refused', invalid.status === 422 && invalid.json?.code === 'VOUCHER_INVALID');
+  check('an expired voucher is refused', (await book(one, `key-${digits(10)}`, { voucherCode: 'OLDONE' })).json?.code === 'VOUCHER_INVALID');
+  check('a switched-off voucher is refused', (await book(one, `key-${digits(10)}`, { voucherCode: 'SWITCHEDOFF' })).json?.code === 'VOUCHER_INVALID');
+  const tooSmall = await book(one, `key-${digits(10)}`, { voucherCode: 'HIGHMIN' });
+  check('a voucher with a higher minimum is refused', tooSmall.status === 422 && tooSmall.json?.code === 'VOUCHER_MINIMUM_NOT_MET');
+  check('a refused voucher created no order and no redemption', await db.voucherRedemption.count() === 2);
+
+  // Earning and commission ignore the discount: the clinic is paid for the full services.
+  await db.order.update({ where: { id: voucherOrder.id }, data: { status: 'COMPLETED' } });
+  const voucherPayment = await db.payment.create({ data: { orderId: voucherOrder.id, gatewayOrderId: `${withVoucher.json.code}-1`, amount: '180000', status: 'PENDING', snapToken: 'tok-v' } });
+  await settle(voucherPayment);
+  const ledger = await db.ledgerEntry.findMany({ where: { orderId: voucherOrder.id } });
+  check('the clinic earns the full price and commission is taken on it', ledger.find((entry) => entry.type === 'EARNING')?.amount.toFixed(2) === '200000.00' && ledger.find((entry) => entry.type === 'COMMISSION')?.amount.toFixed(2) === '-20000.00');
+
+  // Reviews: one per completed order, shown on the clinic.
+  const reviewable = await expect('GET', `/customer/orders/${withVoucher.json.code}`, one.token, undefined, 200, 'a completed order');
+  check('a completed order can be reviewed', reviewable.canReview === true && reviewable.reviewed === false && reviewable.review === null);
+  await expect('POST', `/customer/orders/${withVoucher.json.code}/review`, one.token, { rating: 6 }, 422, 'a rating above 5 is rejected');
+  await expect('POST', `/customer/orders/${withVoucher.json.code}/review`, one.token, { rating: 0 }, 422, 'a rating below 1 is rejected');
+  await expect('POST', `/customer/orders/${withVoucher.json.code}/review`, two.token, { rating: 5 }, 404, 'another customer cannot review it');
+  const early = await call('POST', `/customer/orders/${code}/review`, one.token, { rating: 5 });
+  check('an order that is not completed cannot be reviewed', early.status === 409 && early.json?.code === 'REVIEW_NOT_ALLOWED');
+  const reviewed = await expect('POST', `/customer/orders/${withVoucher.json.code}/review`, one.token, { rating: 5, notes: 'Ramah dan tepat waktu' }, 201, 'the customer reviews the visit');
+  check('the review is returned', reviewed.rating === 5 && reviewed.notes === 'Ramah dan tepat waktu');
+  const again = await call('POST', `/customer/orders/${withVoucher.json.code}/review`, one.token, { rating: 1 });
+  check('a second review is refused', again.status === 409 && again.json?.code === 'ALREADY_REVIEWED' && await db.review.count({ where: { orderId: voucherOrder.id } }) === 1);
+  const afterReview = await expect('GET', `/customer/orders/${withVoucher.json.code}`, one.token, undefined, 200, 'detail after the review');
+  check('detail shows the review and no longer offers one', afterReview.review?.rating === 5 && afterReview.reviewed === true && afterReview.canReview === false);
+  await db.review.create({ data: { orderId: (await db.order.findUniqueOrThrow({ where: { code: paidPending.json.code } })).id, customerId: two.id, providerId: provider.id, facilityId: a.id, rating: 3 } });
+  const facilityPage = await expect('GET', `/public/facilities/${a.id}`, null, undefined, 200, 'the clinic page');
+  check('the clinic shows its average rating and count', facilityPage.rating?.count === 2 && facilityPage.rating?.average === 4);
+  const listPage = await expect('GET', '/public/facilities?limit=100', null, undefined, 200, 'the clinic list');
+  check('the list shows ratings too', listPage.items.find((item) => item.id === a.id)?.rating?.count === 2);
+  const reviewsPage = await expect('GET', `/public/facilities/${a.id}/reviews`, null, undefined, 200, 'public reviews');
+  check('reviews are listed newest first with the reviewer masked', reviewsPage.total === 2 && reviewsPage.items[0].customerName.includes('*') && !JSON.stringify(reviewsPage).includes('Customer satu') && !JSON.stringify(reviewsPage).includes(one.id));
+
   // Approval expiry counts from payment: a paid order left too long expires and is refunded.
   const stale = await book(two, `key-${digits(10)}`, { scheduledAt: slotB });
   const staleRow = await db.order.findUniqueOrThrow({ where: { code: stale.json.code } });

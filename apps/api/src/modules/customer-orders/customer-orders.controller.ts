@@ -6,7 +6,7 @@ import type { AuthenticatedRequest, CustomerContext } from '../../common/access/
 import { AppError } from '../../common/errors/app-error';
 import { auditSource } from '../audit/audit.service';
 import { CustomerOrdersService } from './customer-orders.service';
-import { CustomerCancelOrderDto, CustomerCreateOrderDto, CustomerOrdersQueryDto } from './dto/customer-order.dto';
+import { CustomerCancelOrderDto, CustomerCreateOrderDto, CustomerOrdersQueryDto, CustomerReviewDto } from './dto/customer-order.dto';
 
 const CODE = /^NK-[0-9]{6}-[A-Z0-9]{6}$/;
 const orderCode = (value: string) => {
@@ -76,5 +76,12 @@ export class CustomerOrdersController {
   @HttpCode(HttpStatus.OK)
   cancel(@CurrentCustomer() customer: CustomerContext, @Param('code') code: string, @Body() body: CustomerCancelOrderDto, @Req() request: AuthenticatedRequest) {
     return this.orders.cancel(customer.customerId, orderCode(code), body, auditSource(request, 'PUBLIC'));
+  }
+
+  @Post(':code/review')
+  @ApiOperation({ summary: 'Rate a completed visit', description: 'One review per completed order, rating 1 to 5 and an optional note. 409 REVIEW_NOT_ALLOWED before the visit is completed, 409 ALREADY_REVIEWED the second time.' })
+  @RequireCustomer()
+  review(@CurrentCustomer() customer: CustomerContext, @Param('code') code: string, @Body() body: CustomerReviewDto, @Req() request: AuthenticatedRequest) {
+    return this.orders.review(customer.customerId, orderCode(code), body, auditSource(request, 'PUBLIC'));
   }
 }

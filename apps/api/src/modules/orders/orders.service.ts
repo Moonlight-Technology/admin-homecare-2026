@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type AssignmentStatus } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
+import { maskName, maskPhone } from '../../common/mask';
 import { CLINIC_VISIBLE, isPayFirst } from '../../common/order-policy';
 import { paginate, skipTake } from '../../common/dto/pagination.dto';
 import { PrismaService, type Db } from '../../prisma/prisma.service';
@@ -38,9 +39,7 @@ export function assignmentStatusOf(items: Array<{ id: string }>, assignments: Ar
   return items.every((item) => covered.has(item.id)) ? 'ASSIGNED' : 'PARTIALLY_ASSIGNED';
 }
 
-/** "Siti Rahma" → "Si** Ra***"; platform views see who booked, not the full identity (spec §8). */
-export const maskName = (name: string) => name.split(/\s+/).filter(Boolean).map((part) => `${part.slice(0, 2)}${'*'.repeat(Math.max(1, part.length - 2))}`).join(' ');
-export const maskPhone = (phone: string | null) => (phone ? `${phone.replace(/\D/g, '').slice(0, 4)}****${phone.replace(/\D/g, '').slice(-3)}` : null);
+export { maskName, maskPhone };
 
 const overlaps = (aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) => aStart < bEnd && bStart < aEnd;
 

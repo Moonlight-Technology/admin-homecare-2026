@@ -1,13 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { liveVoucher } from '../../common/voucher-policy';
 import { PrismaService } from '../../prisma/prisma.service';
 
-/** A voucher is offered while it is switched on, has started, and has not expired. */
-export const liveVoucher = (now: Date): Prisma.VoucherWhereInput => ({
-  active: true,
-  expiresAt: { gt: now },
-  OR: [{ validFrom: null }, { validFrom: { lte: now } }],
-});
+export { liveVoucher };
 
 const money = (value: { toFixed: (digits: number) => string } | null) => value?.toFixed(2) ?? null;
 

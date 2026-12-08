@@ -2,7 +2,7 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **195 operasi**. Path sudah menyertakan prefix API.
+Total: **197 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
@@ -91,6 +91,7 @@ Total: **195 operasi**. Path sudah menyertakan prefix API.
 | POST | `/api/v1/customer/orders/{code}/payment` | customer | — |
 | GET | `/api/v1/customer/orders/{code}/tracking` | customer | — |
 | POST | `/api/v1/customer/orders/{code}/cancel` | customer | CustomerCancelOrderDto |
+| POST | `/api/v1/customer/orders/{code}/review` | customer | CustomerReviewDto |
 
 ## Bookings
 
@@ -159,6 +160,7 @@ Total: **195 operasi**. Path sudah menyertakan prefix API.
 | GET | `/api/v1/public/facilities/{id}/slots` | public | — |
 | GET | `/api/v1/public/facilities` | public | — |
 | GET | `/api/v1/public/facilities/{id}` | public | — |
+| GET | `/api/v1/public/facilities/{id}/reviews` | public | — |
 | GET | `/api/v1/public/facilities/{id}/practitioners` | public | — |
 | GET | `/api/v1/public/facilities/{id}/offerings` | public | — |
 

@@ -322,6 +322,7 @@ model Customer {
   refreshTokens CustomerRefreshToken[]
   otpChallenges CustomerOtpChallenge[]
   patients      Patient[]
+  reviews       Review[]
 
   @@index([regionCode])
   @@map("customers")
@@ -414,8 +415,51 @@ model Voucher {
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
 
+  redemptions VoucherRedemption[]
+
   @@index([active, expiresAt])
   @@map("vouchers")
+}
+
+/// One use of a voucher, tied to the order it discounted. Quotas and per-customer limits are not decided (plan C3), so
+/// nothing is enforced from this table yet; it records who used what so a limit can be added later.
+model VoucherRedemption {
+  id         String   @id @default(uuid()) @db.Uuid
+  voucherId  String   @db.Uuid
+  customerId String   @db.Uuid
+  orderId    String   @unique @db.Uuid
+  /// The discount the voucher gave on that order.
+  discount   Decimal  @db.Decimal(14, 2)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([voucherId])
+  @@index([customerId])
+  @@map("voucher_redemptions")
+}
+
+// ─── Reviews ─────────────────────────────────────────────────────────────────
+
+/// A customer's rating of a completed order: one per order, 1 to 5 (checked in migration SQL).
+model Review {
+  id         String   @id @default(uuid()) @db.Uuid
+  orderId    String   @unique @db.Uuid
+  customerId String   @db.Uuid
+  providerId String   @db.Uuid
+  /// Set for clinic orders, so a clinic's rating is one grouped query.
+  facilityId String?  @db.Uuid
+  rating     Int
+  notes      String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([facilityId, createdAt])
+  @@index([providerId])
+  @@map("reviews")
 }
 
 /// One-time, time-limited account tokens (password reset, invitation), stored hashed (AC-SEC-01).
@@ -1025,7 +1069,11 @@ model Order {
   currency               String           @default("IDR")
   itemSubtotal           Decimal          @db.Decimal(14, 2)
   feeTotal               Decimal          @default(0) @db.Decimal(14, 2)
+  /// Voucher discount, borne by the platform (plan C3): the clinic still earns itemSubtotal + feeTotal.
+  discountTotal          Decimal          @default(0) @db.Decimal(14, 2)
+  /// itemSubtotal + feeTotal - discountTotal: what the customer pays.
   grandTotal             Decimal          @db.Decimal(14, 2)
+  voucherSnapshot        Json?
   status                 OrderStatus      @default(PENDING_APPROVAL)
   paymentStatus          PaymentStatus    @default(NOT_CONFIGURED)
   /// When the first payment for this order settled; starts the approval clock in `after_payment` expiry mode.
@@ -1057,6 +1105,8 @@ model Order {
   payments      Payment[]
   refund        Refund?
   ledgerEntries LedgerEntry[]
+  voucherRedemption VoucherRedemption?
+  review            Review?
 
   @@index([providerId, status])
   @@index([facilityId, status])

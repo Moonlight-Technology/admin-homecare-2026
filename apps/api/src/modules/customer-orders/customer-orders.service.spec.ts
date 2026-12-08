@@ -50,8 +50,8 @@ describe('uuidFrom', () => {
   });
 });
 
-function setup(state: { order?: Record<string, unknown> | null; customer?: unknown; selfPatient?: unknown; paidOrder?: boolean } = {}) {
-  const orderRow = state.order === undefined ? { id: 'o1', code: 'NK-261209-ABC234', status: 'PENDING_APPROVAL', version: 0, paymentStatus: 'UNPAID', facilityId: 'f1' } : state.order;
+function setup(state: { order?: Record<string, unknown> | null; customer?: unknown; selfPatient?: unknown; paidOrder?: boolean; duplicateReview?: boolean } = {}) {
+  const orderRow = state.order === undefined ? { id: 'o1', code: 'NK-261209-ABC234', status: 'PENDING_APPROVAL', version: 0, paymentStatus: 'UNPAID', facilityId: 'f1', providerId: 'prov-1' } : state.order;
   const writes: Array<[string, unknown]> = [];
   const order = {
     findFirst: jest.fn(async (args: { where: { customerId: string } }) => (orderRow && args.where.customerId === 'c1' ? orderRow : null)),
@@ -73,20 +73,21 @@ function setup(state: { order?: Record<string, unknown> | null; customer?: unkno
     customer: { findUnique: jest.fn(async () => ('customer' in state ? state.customer : { name: 'Customer Uji', phone: '6281234567890', birthDate: new Date('1990-05-17T00:00:00Z') })) },
     payment: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => ({ id: 'pay-1', amount: new Prisma.Decimal('150000') })) },
     refund: { createMany: jest.fn(async () => ({ count: 1 })) },
+    review: { create: jest.fn(async (args: { data: Record<string, unknown> }) => { if (state.duplicateReview) throw new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'x' }); writes.push(['review.create', args]); return { rating: args.data.rating, notes: args.data.notes, createdAt: new Date() }; }) },
     orderStatusHistory: { create: jest.fn(async () => ({})) },
   } as Record<string, unknown>;
   prisma.$transaction = jest.fn(async (run: (tx: unknown) => unknown) => run(prisma));
   const bookings = {
     create: jest.fn(async () => ({
       id: 'o1', code: 'NK-261209-ABC234', status: 'PENDING_APPROVAL',
-      itemSubtotal: new Prisma.Decimal('200000'), feeTotal: new Prisma.Decimal('25000'), grandTotal: new Prisma.Decimal('225000'),
+      itemSubtotal: new Prisma.Decimal('200000'), feeTotal: new Prisma.Decimal('25000'), discountTotal: new Prisma.Decimal('0'), voucherSnapshot: null, grandTotal: new Prisma.Decimal('225000'),
       items: [{ id: 'i1', offeringId: 'off-1', nameSnapshot: 'Pemeriksaan', priceSnapshot: new Prisma.Decimal('200000'), quantity: 1, durationMinutes: 30 }],
     })),
   } as unknown as BookingsService;
   const payments = { start: jest.fn(async () => ({ snapToken: 'tok' })) } as unknown as PaymentsService;
   const audit = { record: jest.fn(async () => undefined) } as unknown as AuditService;
   const service = new CustomerOrdersService(prisma as unknown as PrismaService, bookings, payments, audit);
-  return { service, prisma, order, patient, bookings, payments, audit, writes, refund: prisma.refund as { createMany: jest.Mock } };
+  return { service, prisma, order, patient, bookings, payments, audit, writes, refund: prisma.refund as { createMany: jest.Mock }, reviewTable: prisma.review as { create: jest.Mock } };
 }
 
 const body = (overrides: Record<string, unknown> = {}) => ({ forSelf: true, facilityId: 'f1', mode: 'HOMECARE' as const, scheduledAt: '2026-12-20T02:00:00.000Z', items: [{ offeringId: 'off-1', quantity: 1 }], ...overrides });
@@ -101,7 +102,7 @@ describe('CustomerOrdersService.create', () => {
 
   it('answers with money as two-place decimal strings', async () => {
     const { service } = setup();
-    await expect(service.create('c1', body() as never, KEY)).resolves.toMatchObject({ code: 'NK-261209-ABC234', itemSubtotal: '200000.00', feeTotal: '25000.00', grandTotal: '225000.00', items: [{ priceSnapshot: '200000.00' }] });
+    await expect(service.create('c1', body() as never, KEY)).resolves.toMatchObject({ code: 'NK-261209-ABC234', itemSubtotal: '200000.00', feeTotal: '25000.00', discountTotal: '0.00', voucher: null, grandTotal: '225000.00', items: [{ priceSnapshot: '200000.00' }] });
   });
 
   it('reuses an existing self patient', async () => {
@@ -205,5 +206,39 @@ describe('CustomerOrdersService.cancel (plan C4)', () => {
     expect(order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'PENDING_APPROVAL', version: 0 }, data: { status: 'CANCELLED', version: { increment: 1 } } });
     expect((prisma.orderStatusHistory as { create: jest.Mock }).create).toHaveBeenCalledWith({ data: expect.objectContaining({ newStatus: 'CANCELLED', actorId: null, reason: 'Salah pilih jadwal' }) });
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'c1' }), expect.objectContaining({ event: 'ORDER_CANCELLED_BY_CUSTOMER' }), prisma);
+  });
+});
+
+describe('CustomerOrdersService vouchers and reviews', () => {
+  it('passes a voucher code on to the booking, and only when one was sent', async () => {
+    const withCode = setup();
+    await withCode.service.create('c1', body({ voucherCode: 'HEMAT10' }) as never, KEY);
+    expect(withCode.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ voucherCode: 'HEMAT10' }), expect.any(String));
+    const without = setup();
+    await without.service.create('c1', body() as never, KEY);
+    expect((without.bookings.create as jest.Mock).mock.calls[0]![0]).not.toHaveProperty('voucherCode');
+  });
+
+  const completed = { id: 'o1', code: 'NK-261209-ABC234', status: 'COMPLETED', version: 5, paymentStatus: 'PAID', facilityId: 'f1', providerId: 'prov-1' };
+
+  it('reviews a completed order once, for the clinic and provider of that order', async () => {
+    const { service, writes, audit } = setup({ order: completed });
+    await expect(service.review('c1', 'NK-261209-ABC234', { rating: 5, notes: 'Ramah' }, source)).resolves.toMatchObject({ rating: 5, notes: 'Ramah' });
+    expect(writes[0]).toEqual(['review.create', { data: { orderId: 'o1', customerId: 'c1', providerId: 'prov-1', facilityId: 'f1', rating: 5, notes: 'Ramah' }, select: expect.any(Object) }]);
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'c1' }), expect.objectContaining({ event: 'ORDER_REVIEWED' }), expect.anything());
+  });
+
+  it.each(['PENDING_APPROVAL', 'CONFIRMED', 'IN_PROGRESS', 'CANCELLED', 'REJECTED', 'EXPIRED', 'NO_SHOW'])('refuses to review a %s order', async (status) => {
+    const { service, reviewTable } = setup({ order: { ...completed, status } });
+    await expect(service.review('c1', 'NK-261209-ABC234', { rating: 4 }, source)).rejects.toMatchObject({ status: 409, code: 'REVIEW_NOT_ALLOWED' });
+    expect(reviewTable.create).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 the second time, and 404 for another customer’s order', async () => {
+    const duplicate = setup({ order: completed, duplicateReview: true });
+    await expect(duplicate.service.review('c1', 'NK-261209-ABC234', { rating: 4 }, source)).rejects.toMatchObject({ status: 409, code: 'ALREADY_REVIEWED' });
+    const other = setup({ order: completed });
+    await expect(other.service.review('c2', 'NK-261209-ABC234', { rating: 4 }, source)).rejects.toMatchObject({ status: 404 });
+    expect(other.reviewTable.create).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { FULFILLMENT_MODES, type FulfillmentModeName } from '../../catalog/dto/offering.dto';
 import { BookingAddressDto, BookingItemDto } from '../../orders/dto/order.dto';
@@ -32,6 +32,7 @@ export class CustomerCreateOrderDto {
   @ApiProperty({ example: '2026-12-20T02:00:00.000Z', description: 'Slot start from GET /public/facilities/:id/slots.' }) @IsDateString({ strict: true }) scheduledAt: string;
   @ApiProperty({ type: [BookingItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => BookingItemDto) items: BookingItemDto[];
   @ApiPropertyOptional({ type: BookingAddressDto, description: 'Required for HOMECARE.' }) @IsOptional() @ValidateNested() @Type(() => BookingAddressDto) address?: BookingAddressDto;
+  @ApiPropertyOptional({ example: 'HEMAT10', description: 'A code from GET customer/vouchers. The discount comes off the services, never the visit fee; the platform bears it.' }) @IsOptional() @Transform(trim) @Matches(/^[A-Za-z0-9_-]{3,30}$/, { message: 'voucherCode must be 3-30 letters, digits, dash or underscore' }) voucherCode?: string;
 }
 
 export class CustomerOrdersQueryDto extends PaginationQueryDto {
@@ -41,4 +42,9 @@ export class CustomerOrdersQueryDto extends PaginationQueryDto {
 
 export class CustomerCancelOrderDto {
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @Transform(optional) @IsString() @MaxLength(500) reason?: string | null;
+}
+
+export class CustomerReviewDto {
+  @ApiProperty({ minimum: 1, maximum: 5 }) @Type(() => Number) @IsInt() @Min(1) @Max(5) rating: number;
+  @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @Transform(optional) @IsString() @MaxLength(500) notes?: string | null;
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
+import { Prisma, type OrderStatus, type PaymentStatus } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { paginate, skipTake } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -9,7 +9,7 @@ import { PaymentsService } from '../finance/payments.service';
 import { BookingsService } from '../orders/bookings.service';
 import type { CreateBookingDto } from '../orders/dto/order.dto';
 import { transitionOrder } from '../orders/order-state';
-import { ORDER_TABS, type CustomerCancelOrderDto, type CustomerCreateOrderDto, type CustomerOrdersQueryDto, type OrderTab } from './dto/customer-order.dto';
+import { ORDER_TABS, type CustomerCancelOrderDto, type CustomerCreateOrderDto, type CustomerOrdersQueryDto, type CustomerReviewDto, type OrderTab } from './dto/customer-order.dto';
 
 const UNPAID: PaymentStatus[] = ['NOT_CONFIGURED', 'UNPAID', 'FAILED'];
 const ENDED: OrderStatus[] = ['REJECTED', 'CANCELLED', 'EXPIRED', 'NO_SHOW'];
@@ -50,6 +50,7 @@ const listSelect = {
   id: true, code: true, status: true, paymentStatus: true, visitStage: true, mode: true, scheduledAt: true, timezone: true,
   grandTotal: true, currency: true, createdAt: true, facilityId: true, facilitySnapshot: true,
   items: { select: { nameSnapshot: true, quantity: true } },
+  review: { select: { id: true } },
 } satisfies Prisma.OrderSelect;
 
 type ListRow = Prisma.OrderGetPayload<{ select: typeof listSelect }>;
@@ -72,7 +73,12 @@ const present = (order: ListRow) => ({
   createdAt: order.createdAt,
   canPay: canPay(order),
   canCancel: order.status === 'PENDING_APPROVAL',
+  reviewed: order.review !== null,
+  canReview: order.status === 'COMPLETED' && order.review === null,
 });
+
+/** The voucher an order used, as the customer needs to see it. */
+const voucherOf = (snapshot: Prisma.JsonValue | null) => (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? { code: (snapshot as { code?: string }).code ?? null, name: (snapshot as { name?: string }).name ?? null } : null);
 
 /** Payable until it is paid, while the order can still happen. */
 const canPay = (order: { status: OrderStatus; paymentStatus: PaymentStatus }) => ['PENDING_APPROVAL', 'CONFIRMED'].includes(order.status) && order.paymentStatus !== 'PAID';
@@ -100,6 +106,7 @@ export class CustomerOrdersService {
       scheduledAt: dto.scheduledAt,
       items: dto.items,
       ...(dto.address ? { address: dto.address } : {}),
+      ...(dto.voucherCode ? { voucherCode: dto.voucherCode } : {}),
     };
     // The key is scoped to the customer, so one customer's key can never replay another customer's order.
     const order = await this.bookings.create(booking, `c-${customerId}-${idempotencyKey}`.slice(0, 100));
@@ -108,6 +115,8 @@ export class CustomerOrdersService {
       ...order,
       itemSubtotal: order.itemSubtotal.toFixed(2),
       feeTotal: order.feeTotal.toFixed(2),
+      discountTotal: order.discountTotal.toFixed(2),
+      voucher: voucherOf(order.voucherSnapshot),
       grandTotal: order.grandTotal.toFixed(2),
       items: order.items.map((item) => ({ ...item, priceSnapshot: item.priceSnapshot.toFixed(2) })),
     };
@@ -128,11 +137,12 @@ export class CustomerOrdersService {
       where: { code, customerId },
       select: {
         ...listSelect,
-        itemSubtotal: true, feeTotal: true, addressSnapshot: true, patientSnapshot: true, rejectionReason: true, paidAt: true,
+        itemSubtotal: true, feeTotal: true, discountTotal: true, voucherSnapshot: true, addressSnapshot: true, patientSnapshot: true, rejectionReason: true, paidAt: true,
         items: { orderBy: { createdAt: 'asc' }, select: { id: true, nameSnapshot: true, priceSnapshot: true, quantity: true, durationMinutes: true, status: true } },
         assignments: { where: { state: 'ACTIVE' }, select: { practitioner: { select: { fullName: true, practitionerType: { select: { name: true } } } } } },
         statusHistory: { orderBy: { createdAt: 'asc' }, select: { newStatus: true, reason: true, createdAt: true } },
         refund: { select: { status: true, amount: true, reason: true } },
+        review: { select: { id: true, rating: true, notes: true, createdAt: true } },
       },
     });
     if (!order) throw AppError.notFound();
@@ -141,6 +151,9 @@ export class CustomerOrdersService {
       ...present(order),
       itemSubtotal: order.itemSubtotal.toFixed(2),
       feeTotal: order.feeTotal.toFixed(2),
+      discountTotal: order.discountTotal.toFixed(2),
+      voucher: voucherOf(order.voucherSnapshot),
+      review: order.review ? { rating: order.review.rating, notes: order.review.notes, createdAt: order.review.createdAt } : null,
       paidAt: order.paidAt,
       patientName: patient?.name ?? null,
       address: order.addressSnapshot,
@@ -205,8 +218,24 @@ export class CustomerOrdersService {
     return this.detail(customerId, code);
   }
 
+  /** One rating per completed order, by the customer who had the visit. */
+  async review(customerId: string, code: string, dto: CustomerReviewDto, source: AuditSource) {
+    const order = await this.owned(customerId, code);
+    if (order.status !== 'COMPLETED') throw AppError.conflict('REVIEW_NOT_ALLOWED', 'You can review an order once the visit is completed.');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const created = await tx.review.create({ data: { orderId: order.id, customerId, providerId: order.providerId, facilityId: order.facilityId, rating: dto.rating, notes: dto.notes ?? null }, select: { rating: true, notes: true, createdAt: true } });
+        await this.audit.record({ ...source, actorId: customerId }, { event: 'ORDER_REVIEWED', entityType: 'Order', entityId: order.id, facilityId: order.facilityId, after: { rating: dto.rating } }, tx);
+        return created;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw AppError.conflict('ALREADY_REVIEWED', 'You have already reviewed this order.');
+      throw error;
+    }
+  }
+
   private async owned(customerId: string, code: string) {
-    const order = await this.prisma.order.findFirst({ where: { code, customerId }, select: { id: true, code: true, status: true, version: true, paymentStatus: true, facilityId: true } });
+    const order = await this.prisma.order.findFirst({ where: { code, customerId }, select: { id: true, code: true, status: true, version: true, paymentStatus: true, facilityId: true, providerId: true } });
     if (!order) throw AppError.notFound();
     return order;
   }

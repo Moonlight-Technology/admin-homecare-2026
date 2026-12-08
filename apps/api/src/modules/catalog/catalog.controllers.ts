@@ -4,7 +4,7 @@ import { CurrentFacility, Public, RequireFacility } from '../../common/access/ac
 import type { AuthenticatedRequest, FacilityScope } from '../../common/access/auth-context';
 import { auditSource } from '../audit/audit.service';
 import { FACILITY_PERMISSIONS as CLINIC } from '../users-access/permissions.catalog';
-import { CreateOfferingDto, OfferingQueryDto, PublicFacilityQueryDto, PublicOfferingQueryDto, UpdateOfferingDto } from './dto/offering.dto';
+import { CreateOfferingDto, OfferingQueryDto, PublicFacilityQueryDto, PublicOfferingQueryDto, PublicReviewsQueryDto, UpdateOfferingDto } from './dto/offering.dto';
 import { OfferingsService } from './offerings.service';
 import { PublicCatalogService } from './public-catalog.service';
 
@@ -85,6 +85,12 @@ export class PublicCatalogController {
   @Public()
   facility(@Param('id', ParseUUIDPipe) id: string) {
     return this.catalog.facility(id);
+  }
+
+  @Get(':id/reviews')
+  @Public()
+  reviews(@Param('id', ParseUUIDPipe) id: string, @Query() query: PublicReviewsQueryDto) {
+    return this.catalog.reviews(id, query);
   }
 
   @Get(':id/practitioners')
