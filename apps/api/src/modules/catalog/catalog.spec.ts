@@ -144,3 +144,35 @@ describe('public catalog', () => {
     await expect(catalog.facility('f-hidden')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('public practitioners of a clinic', () => {
+  const now = new Date('2026-12-09T10:00:00Z');
+
+  const publicClinic = { id: 'fac-1', displayName: 'Klinik Uji', latitude: null, longitude: null, capabilities: [] };
+
+  function setup(facility: unknown = publicClinic, rows: unknown[] = []) {
+    const practitionerAffiliation = { findMany: jest.fn(async () => rows) };
+    const prisma = { facility: { findFirst: jest.fn(async () => facility) }, practitionerAffiliation } as unknown as PrismaService;
+    return { catalog: new PublicCatalogService(prisma), practitionerAffiliation };
+  }
+
+  it('lists name and type only, from active, started, not-ended affiliations of verified, active practitioners', async () => {
+    const person = { id: 'p1', fullName: 'Dr. Ayu', practitionerType: { id: 't1', code: 'DOKTER_UMUM', name: 'Dokter Umum' } };
+    const { catalog, practitionerAffiliation } = setup(publicClinic, [{ practitioner: person }]);
+    await expect(catalog.practitioners('fac-1', now)).resolves.toEqual({ items: [person] });
+    const where = (practitionerAffiliation.findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
+    const today = new Date('2026-12-09T00:00:00Z');
+    expect(where).toMatchObject({
+      facilityId: 'fac-1',
+      status: 'ACTIVE',
+      practitioner: { verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE' },
+      AND: [{ OR: [{ startDate: null }, { startDate: { lte: today } }] }, { OR: [{ endDate: null }, { endDate: { gte: today } }] }],
+    });
+  });
+
+  it('answers 404 for a clinic that is not public, without reading any practitioner', async () => {
+    const { catalog, practitionerAffiliation } = setup(null);
+    await expect(catalog.practitioners('fac-1', now)).rejects.toMatchObject({ status: 404 });
+    expect(practitionerAffiliation.findMany).not.toHaveBeenCalled();
+  });
+});

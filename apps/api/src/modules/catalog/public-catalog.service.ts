@@ -81,6 +81,26 @@ export class PublicCatalogService {
     return presentFacility(facility);
   }
 
+  /**
+   * Practitioners a clinic offers: verified, active, with an active affiliation that has started and not ended.
+   * Name and type only; contact details and credentials are never public.
+   */
+  async practitioners(facilityId: string, now = new Date()) {
+    await this.facility(facilityId);
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const affiliations = await this.prisma.practitionerAffiliation.findMany({
+      where: {
+        facilityId,
+        status: 'ACTIVE',
+        AND: [{ OR: [{ startDate: null }, { startDate: { lte: today } }] }, { OR: [{ endDate: null }, { endDate: { gte: today } }] }],
+        practitioner: { verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE' },
+      },
+      orderBy: { practitioner: { fullName: 'asc' } },
+      select: { practitioner: { select: { id: true, fullName: true, practitionerType: { select: { id: true, code: true, name: true } } } } },
+    });
+    return { items: affiliations.map((affiliation) => affiliation.practitioner) };
+  }
+
   /** Published offerings with their bookable modes and the price that applies to each mode. */
   async offerings(facilityId: string, query: PublicOfferingQueryDto) {
     await this.facility(facilityId);

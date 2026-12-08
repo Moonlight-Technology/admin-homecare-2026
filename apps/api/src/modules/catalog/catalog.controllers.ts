@@ -87,6 +87,12 @@ export class PublicCatalogController {
     return this.catalog.facility(id);
   }
 
+  @Get(':id/practitioners')
+  @Public()
+  practitioners(@Param('id', ParseUUIDPipe) id: string) {
+    return this.catalog.practitioners(id);
+  }
+
   @Get(':id/offerings')
   @Public()
   offerings(@Param('id', ParseUUIDPipe) id: string, @Query() query: PublicOfferingQueryDto) {

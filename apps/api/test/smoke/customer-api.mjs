@@ -55,6 +55,41 @@ export async function customerApi({ database: db, a, admin, password, expect, ca
   await expect('GET', '/customer/me', a.token, undefined, 401, 'a clinic token is refused on customer routes');
   await expect('GET', '/customer/me', admin, undefined, 401, 'an admin token is refused on customer routes');
 
+  // Vouchers: only live ones, for a customer whose phone is still unverified too.
+  const day = 86_400_000;
+  const voucherData = (code, extra = {}) => ({ code, name: `Voucher ${code}`, type: 'PERCENTAGE', value: '10', maxDiscount: '25000', expiresAt: new Date(Date.now() + 30 * day), ...extra });
+  await db.voucher.createMany({ data: [
+    voucherData('SMOKELIVE'),
+    voucherData('SMOKEAMOUNT', { type: 'AMOUNT', value: '15000', maxDiscount: null, minimumOrder: '100000', expiresAt: new Date(Date.now() + 10 * day) }),
+    voucherData('SMOKEEXPIRED', { expiresAt: new Date(Date.now() - day) }),
+    voucherData('SMOKEOFF', { active: false }),
+    voucherData('SMOKEFUTURE', { validFrom: new Date(Date.now() + 5 * day) }),
+  ] });
+  await expect('GET', '/customer/vouchers', null, undefined, 401, 'vouchers need a customer session');
+  await expect('GET', '/customer/vouchers', a.token, undefined, 401, 'a clinic token cannot list customer vouchers');
+  const vouchers = await expect('GET', '/customer/vouchers', registered.accessToken, undefined, 200, 'customer lists vouchers');
+  check('only live vouchers are listed, soonest expiry first', vouchers.items.map((v) => v.code).join() === 'SMOKEAMOUNT,SMOKELIVE');
+  check('voucher money is a decimal string and no internal fields leak', vouchers.items[0].value === '15000.00' && vouchers.items[0].minimumOrder === '100000.00' && vouchers.items[0].maxDiscount === null && vouchers.items[1].maxDiscount === '25000.00' && !('legacyId' in vouchers.items[0]) && !('active' in vouchers.items[0]));
+
+  // Public practitioners of a clinic: verified, active, with a current affiliation; name and type only.
+  await db.facility.update({ where: { id: a.id }, data: { verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE' } });
+  await db.provider.updateMany({ where: { facilityId: a.id }, data: { status: 'ACTIVE' } });
+  const type = (await db.practitionerType.findFirst()) ?? (await db.practitionerType.create({ data: { code: 'SMOKE_TYPE', name: 'Dokter Uji' } }));
+  const person = (fullName, extra = {}) => db.practitioner.create({ data: { fullName, practitionerTypeId: type.id, phone: '081200000000', email: `${digits(6)}@isolated.test`, verificationStatus: 'VERIFIED', operatingStatus: 'ACTIVE', ...extra } });
+  const affiliate = (practitionerId, extra = {}) => db.practitionerAffiliation.create({ data: { facilityId: a.id, practitionerId, status: 'ACTIVE', ...extra } });
+  await affiliate((await person('Dr. Budi Uji')).id);
+  await affiliate((await person('Dr. Ayu Uji')).id, { startDate: new Date(Date.now() - day) });
+  await affiliate((await person('Dr. Belum Mulai')).id, { startDate: new Date(Date.now() + 5 * day) });
+  await affiliate((await person('Dr. Sudah Selesai')).id, { endDate: new Date(Date.now() - 5 * day) });
+  await affiliate((await person('Dr. Diajukan')).id, { status: 'PROPOSED' });
+  await affiliate((await person('Dr. Belum Verifikasi', { verificationStatus: 'SUBMITTED' })).id);
+  await affiliate((await person('Dr. Nonaktif', { operatingStatus: 'SUSPENDED' })).id);
+  const team = await expect('GET', `/public/facilities/${a.id}/practitioners`, null, undefined, 200, 'practitioners of a clinic are public');
+  check('only current, verified, active practitioners, ordered by name', team.items.map((p) => p.fullName).join() === 'Dr. Ayu Uji,Dr. Budi Uji');
+  check('only name and type are public', Object.keys(team.items[0]).sort().join() === 'fullName,id,practitionerType' && !JSON.stringify(team).includes('081200000000') && !JSON.stringify(team).includes('isolated.test'));
+  await expect('GET', `/public/facilities/${'00000000-0000-4000-8000-000000000000'}/practitioners`, null, undefined, 404, 'an unknown clinic has no practitioner list');
+  await expect('GET', '/public/facilities/not-a-uuid/practitioners', null, undefined, 400, 'a malformed clinic id is rejected');
+
   // SMS check.
   await expect('POST', '/customer/auth/otp/send', null, {}, 401, 'otp send needs a session');
   await expect('POST', '/customer/auth/otp/send', registered.accessToken, {}, 429, 'resend inside the cooldown is refused');

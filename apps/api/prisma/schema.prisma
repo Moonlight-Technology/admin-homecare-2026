@@ -366,6 +366,38 @@ model CustomerOtpChallenge {
   @@map("customer_otp_challenges")
 }
 
+// ─── Vouchers ────────────────────────────────────────────────────────────────
+// Read side only for now. Who funds a discount, quotas and per-customer limits are open (plan C3) and arrive with
+// redemption at booking.
+
+enum VoucherType {
+  AMOUNT
+  PERCENTAGE
+}
+
+model Voucher {
+  id           String      @id @default(uuid()) @db.Uuid
+  /// Stored upper-case; customers type it.
+  code         String      @unique
+  name         String
+  type         VoucherType
+  /// Rupiah for AMOUNT, percent (0-100) for PERCENTAGE.
+  value        Decimal     @db.Decimal(14, 2)
+  /// Cap for a PERCENTAGE discount.
+  maxDiscount  Decimal?    @db.Decimal(14, 2)
+  minimumOrder Decimal?    @db.Decimal(14, 2)
+  validFrom    DateTime?   @db.Timestamptz(3)
+  expiresAt    DateTime    @db.Timestamptz(3)
+  active       Boolean     @default(true)
+  /// `vouchers.id` in the Laravel backend, for the data migration.
+  legacyId     Int?        @unique
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([active, expiresAt])
+  @@map("vouchers")
+}
+
 /// One-time, time-limited account tokens (password reset, invitation), stored hashed (AC-SEC-01).
 model PasswordResetToken {
   id        String              @id @default(uuid()) @db.Uuid
