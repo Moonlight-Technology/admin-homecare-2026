@@ -50,7 +50,7 @@ describe('uuidFrom', () => {
   });
 });
 
-function setup(state: { order?: Record<string, unknown> | null; customer?: unknown; selfPatient?: unknown; paidOrder?: boolean; duplicateReview?: boolean } = {}) {
+function setup(state: { order?: Record<string, unknown> | null; customer?: unknown; selfPatient?: unknown; paidOrder?: boolean; duplicateReview?: boolean; legacy?: Array<Record<string, unknown>> } = {}) {
   const orderRow = state.order === undefined ? { id: 'o1', code: 'NK-261209-ABC234', status: 'PENDING_APPROVAL', version: 0, paymentStatus: 'UNPAID', facilityId: 'f1', providerId: 'prov-1' } : state.order;
   const writes: Array<[string, unknown]> = [];
   const order = {
@@ -73,6 +73,7 @@ function setup(state: { order?: Record<string, unknown> | null; customer?: unkno
     customer: { findUnique: jest.fn(async () => ('customer' in state ? state.customer : { name: 'Customer Uji', phone: '6281234567890', birthDate: new Date('1990-05-17T00:00:00Z') })) },
     payment: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => ({ id: 'pay-1', amount: new Prisma.Decimal('150000') })) },
     refund: { createMany: jest.fn(async () => ({ count: 1 })) },
+    legacyOrder: { findMany: jest.fn(async () => state.legacy ?? []), count: jest.fn(async () => (state.legacy ?? []).length), findFirst: jest.fn(async (args: { where: { customerId: string; code: string } }) => ((state.legacy ?? []).find((row) => row.code === args.where.code && args.where.customerId === 'c1') ?? null)) },
     review: { create: jest.fn(async (args: { data: Record<string, unknown> }) => { if (state.duplicateReview) throw new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'x' }); writes.push(['review.create', args]); return { rating: args.data.rating, notes: args.data.notes, createdAt: new Date() }; }) },
     orderStatusHistory: { create: jest.fn(async () => ({})) },
   } as Record<string, unknown>;
@@ -240,5 +241,45 @@ describe('CustomerOrdersService vouchers and reviews', () => {
     const other = setup({ order: completed });
     await expect(other.service.review('c2', 'NK-261209-ABC234', { rating: 4 }, source)).rejects.toMatchObject({ status: 404 });
     expect(other.reviewTable.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('CustomerOrdersService archive (orders imported from Laravel)', () => {
+  const legacy = (overrides: Record<string, unknown> = {}) => ({
+    id: 'l1', customerId: 'c1', legacyId: 10, code: '2024NKS00010', legacyStatus: 'complete', serviceType: 'homecare', scheduledAt: new Date('2024-03-05T07:30:00Z'),
+    partnerName: 'Klinik Lama', patientName: 'Siti', items: [{ name: 'Vaksin', quantity: 2, price: 100000 }], totalOrder: new Prisma.Decimal('225000'), discount: new Prisma.Decimal('0'),
+    latitude: new Prisma.Decimal('-6.2'), longitude: new Prisma.Decimal('106.816666'), reviewRating: 5, reviewNotes: 'Ramah', createdAt: new Date('2024-03-04T02:00:00Z'), importedAt: new Date(), ...overrides,
+  });
+
+  it('lists history as read-only items with a tab, a status and a two-place total', async () => {
+    const { service } = setup({ legacy: [legacy(), legacy({ id: 'l2', legacyId: 11, code: '2024NKS00011', legacyStatus: 'cancel-by-user' })] });
+    const page = await service.archive('c1', { page: 1, limit: 20, sortOrder: 'desc' });
+    expect(page.items[0]).toMatchObject({ code: '2024NKS00010', source: 'LARAVEL', tab: 'done', status: 'COMPLETED', totalOrder: '225000.00', itemNames: ['Vaksin'], reviewRating: 5 });
+    expect(page.items[1]).toMatchObject({ tab: 'cancel', status: 'CANCELLED', legacyStatus: 'cancel-by-user' });
+  });
+
+  it('filters by tab and always by the customer', async () => {
+    const { service, prisma } = setup({ legacy: [legacy()] });
+    const findMany = (prisma.legacyOrder as { findMany: jest.Mock }).findMany;
+    await service.archive('c1', { page: 1, limit: 20, sortOrder: 'desc', tab: 'done' });
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { customerId: 'c1', legacyStatus: 'complete' } }));
+    await service.archive('c1', { page: 1, limit: 20, sortOrder: 'desc', tab: 'cancel' });
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { customerId: 'c1', legacyStatus: { in: ['cancel', 'cancel-by-user'] } } }));
+    await service.archive('c1', { page: 1, limit: 20, sortOrder: 'desc' });
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { customerId: 'c1' } }));
+  });
+
+  it('shows the detail with items, patient, notes and location, and answers 404 for another customer', async () => {
+    const { service } = setup({ legacy: [legacy()] });
+    await expect(service.archiveDetail('c1', '2024NKS00010')).resolves.toMatchObject({
+      code: '2024NKS00010', patientName: 'Siti', reviewNotes: 'Ramah', location: { latitude: -6.2, longitude: 106.816666 }, items: [{ name: 'Vaksin', quantity: 2, price: '100000.00' }],
+    });
+    await expect(service.archiveDetail('c2', '2024NKS00010')).rejects.toMatchObject({ status: 404 });
+    await expect(service.archiveDetail('c1', 'NOPE')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('has no location when the order had no coordinates', async () => {
+    const { service } = setup({ legacy: [legacy({ latitude: null, longitude: null })] });
+    await expect(service.archiveDetail('c1', '2024NKS00010')).resolves.toMatchObject({ location: null });
   });
 });

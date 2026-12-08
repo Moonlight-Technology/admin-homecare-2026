@@ -199,7 +199,12 @@ try {
     const { customerOrders } = await import('./customer-orders.mjs');
     await customerOrders({ database, a, password, midtransKey, expect, call, check });
   }
-  if (process.env.SMOKE_ONLY_CUSTOMER_ORDERS !== '1' && process.env.SMOKE_ONLY_CUSTOMER !== '1' && process.env.SMOKE_ONLY_PARTNER !== '1' && process.env.SMOKE_ONLY_FINANCE !== '1' && process.env.SMOKE_ONLY_FACILITY_MEDIA !== '1' && process.env.SMOKE_ONLY_ORDER_CANCELLATION !== '1' && process.env.SMOKE_ONLY_ORDER_NO_SHOW !== '1' && process.env.SMOKE_ONLY_ORDER_RESCHEDULE !== '1') {
+  if (process.env.SMOKE_ONLY_ETL === '1' || process.env.SMOKE_INCLUDE_ETL === '1') {
+    stage = 'HTTP customer import checks';
+    const { customerEtl } = await import('./customer-etl.mjs');
+    await customerEtl({ database, expect, call, check });
+  }
+  if (process.env.SMOKE_ONLY_ETL !== '1' && process.env.SMOKE_ONLY_CUSTOMER_ORDERS !== '1' && process.env.SMOKE_ONLY_CUSTOMER !== '1' && process.env.SMOKE_ONLY_PARTNER !== '1' && process.env.SMOKE_ONLY_FINANCE !== '1' && process.env.SMOKE_ONLY_FACILITY_MEDIA !== '1' && process.env.SMOKE_ONLY_ORDER_CANCELLATION !== '1' && process.env.SMOKE_ONLY_ORDER_NO_SHOW !== '1' && process.env.SMOKE_ONLY_ORDER_RESCHEDULE !== '1') {
   const state = await expect('GET', `${path}/documents`, a.token, undefined, 200, 'creator clinic reads document metadata');
   check('STR and SIP are masked and editable', state.credentials.length === 2 && state.editable && !JSON.stringify(state).includes(registration.credentials[0].number));
   const str = state.credentials.find((credential) => credential.credentialType === 'STR').id;

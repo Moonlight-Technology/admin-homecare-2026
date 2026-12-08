@@ -48,3 +48,11 @@ export class CustomerReviewDto {
   @ApiProperty({ minimum: 1, maximum: 5 }) @Type(() => Number) @IsInt() @Min(1) @Max(5) rating: number;
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @Transform(optional) @IsString() @MaxLength(500) notes?: string | null;
 }
+
+/** Finished orders imported from the Laravel backend. */
+export const ARCHIVE_TABS = ['done', 'cancel'] as const;
+
+export class CustomerArchiveQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ enum: ARCHIVE_TABS, description: 'done: completed. cancel: cancelled. Omit for both.' })
+  @IsOptional() @IsIn(ARCHIVE_TABS) tab?: (typeof ARCHIVE_TABS)[number];
+}

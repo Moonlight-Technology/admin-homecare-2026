@@ -9,7 +9,7 @@ import { PaymentsService } from '../finance/payments.service';
 import { BookingsService } from '../orders/bookings.service';
 import type { CreateBookingDto } from '../orders/dto/order.dto';
 import { transitionOrder } from '../orders/order-state';
-import { ORDER_TABS, type CustomerCancelOrderDto, type CustomerCreateOrderDto, type CustomerOrdersQueryDto, type CustomerReviewDto, type OrderTab } from './dto/customer-order.dto';
+import { ORDER_TABS, type CustomerArchiveQueryDto, type CustomerCancelOrderDto, type CustomerCreateOrderDto, type CustomerOrdersQueryDto, type CustomerReviewDto, type OrderTab } from './dto/customer-order.dto';
 
 const UNPAID: PaymentStatus[] = ['NOT_CONFIGURED', 'UNPAID', 'FAILED'];
 const ENDED: OrderStatus[] = ['REJECTED', 'CANCELLED', 'EXPIRED', 'NO_SHOW'];
@@ -79,6 +79,23 @@ const present = (order: ListRow) => ({
 
 /** The voucher an order used, as the customer needs to see it. */
 const voucherOf = (snapshot: Prisma.JsonValue | null) => (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? { code: (snapshot as { code?: string }).code ?? null, name: (snapshot as { name?: string }).name ?? null } : null);
+
+type LegacyRow = Prisma.LegacyOrderGetPayload<object>;
+
+const presentArchive = (order: LegacyRow) => ({
+  code: order.code,
+  source: 'LARAVEL' as const,
+  tab: order.legacyStatus === 'complete' ? ('done' as const) : ('cancel' as const),
+  status: order.legacyStatus === 'complete' ? 'COMPLETED' : 'CANCELLED',
+  legacyStatus: order.legacyStatus,
+  serviceType: order.serviceType,
+  scheduledAt: order.scheduledAt,
+  partnerName: order.partnerName,
+  itemNames: Array.isArray(order.items) ? (order.items as Array<{ name?: string }>).map((item) => item.name ?? '') : [],
+  totalOrder: order.totalOrder.toFixed(2),
+  discount: order.discount.toFixed(2),
+  reviewRating: order.reviewRating,
+});
 
 /** Payable until it is paid, while the order can still happen. */
 const canPay = (order: { status: OrderStatus; paymentStatus: PaymentStatus }) => ['PENDING_APPROVAL', 'CONFIRMED'].includes(order.status) && order.paymentStatus !== 'PAID';
@@ -162,6 +179,33 @@ export class CustomerOrdersService {
       practitioners: order.assignments.map((assignment) => ({ fullName: assignment.practitioner.fullName, type: assignment.practitioner.practitionerType.name })),
       history: order.statusHistory.map((entry) => ({ status: entry.newStatus, reason: entry.reason, at: entry.createdAt })),
       refund: order.refund ? { status: order.refund.status, amount: order.refund.amount.toFixed(2) } : null,
+    };
+  }
+
+  /**
+   * History imported from Laravel: finished orders only, read only. They are not NestJS orders (the clinic or doctor
+   * they were for was not migrated one to one), so they have no tab counts, payment, tracking or actions.
+   */
+  async archive(customerId: string, query: CustomerArchiveQueryDto) {
+    const where: Prisma.LegacyOrderWhereInput = { customerId, ...(query.tab === 'done' ? { legacyStatus: 'complete' } : query.tab === 'cancel' ? { legacyStatus: { in: ['cancel', 'cancel-by-user'] } } : {}) };
+    const [items, total] = await Promise.all([
+      this.prisma.legacyOrder.findMany({ where, orderBy: [{ scheduledAt: 'desc' }, { id: 'asc' }], ...skipTake(query) }),
+      this.prisma.legacyOrder.count({ where }),
+    ]);
+    return paginate(items.map(presentArchive), total, query);
+  }
+
+  async archiveDetail(customerId: string, code: string) {
+    const order = await this.prisma.legacyOrder.findFirst({ where: { code, customerId } });
+    if (!order) throw AppError.notFound();
+    const items = Array.isArray(order.items) ? (order.items as Array<{ name?: string; quantity?: number; price?: number }>) : [];
+    return {
+      ...presentArchive(order),
+      patientName: order.patientName,
+      reviewNotes: order.reviewNotes,
+      location: order.latitude !== null && order.longitude !== null ? { latitude: number(order.latitude), longitude: number(order.longitude) } : null,
+      items: items.map((item) => ({ name: item.name ?? null, quantity: item.quantity ?? 1, price: (item.price ?? 0).toFixed(2) })),
+      createdAt: order.createdAt,
     };
   }
 

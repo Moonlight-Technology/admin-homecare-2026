@@ -66,7 +66,7 @@ export class CustomerProfileService {
 
   private async present(customer: {
     id: string; name: string; username: string | null; email: string | null; phone: string; phoneVerifiedAt: Date | null;
-    birthDate: Date; placeOfBirth: string | null; address: string; postalCode: string; regionCode: string; createdAt: Date;
+    birthDate: Date; placeOfBirth: string | null; address: string; postalCode: string; regionCode: string | null; createdAt: Date;
   }) {
     const region = await this.regionChain(customer.regionCode);
     return {
@@ -86,8 +86,8 @@ export class CustomerProfileService {
     };
   }
 
-  /** Village → district → city → province, from the stored deepest code. */
-  private async regionChain(code: string) {
+  /** Village → district → city → province, from the stored deepest code; all empty for an imported customer without a matched region. */
+  private async regionChain(code: string | null) {
     const chain: Array<{ code: string; name: string; level: number }> = [];
     let next: string | null = code;
     while (next && chain.length < 4) {

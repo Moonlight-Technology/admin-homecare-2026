@@ -106,7 +106,21 @@ export class CustomerAuthService {
     const customer = phone ? await this.prisma.customer.findUnique({ where: { phone }, select: { id: true, passwordHash: true, status: true } }) : null;
     const valid = await this.passwords.verify(customer?.passwordHash, password);
     if (!customer || !valid || customer.status !== 'ACTIVE') throw AppError.unauthorized(INVALID_LOGIN);
+    await this.upgradeLegacyHash(customer.id, customer.passwordHash, password);
     return this.startSession(customer.id, source, device);
+  }
+
+  /**
+   * A customer imported from Laravel still has a bcrypt hash. The password was just proven right, so replace it with
+   * Argon2id now. Best effort: a failure here must not stop the customer from signing in.
+   */
+  private async upgradeLegacyHash(customerId: string, hash: string, password: string) {
+    if (!this.passwords.isLegacy(hash)) return;
+    try {
+      await this.prisma.customer.updateMany({ where: { id: customerId, passwordHash: hash }, data: { passwordHash: await this.passwords.hash(password) } });
+    } catch {
+      // The next successful sign-in tries again.
+    }
   }
 
   /**

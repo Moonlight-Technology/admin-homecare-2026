@@ -307,8 +307,9 @@ model Customer {
   birthDate       DateTime       @db.Date
   placeOfBirth    String?
   address         String
-  /// Deepest region (level 4); province, city and district follow from its parents.
-  regionCode      String
+  /// Deepest region (level 4); province, city and district follow from its parents. Empty only for a customer imported
+  /// from Laravel whose address could not be matched to a region; they pick one when they next edit their profile.
+  regionCode      String?
   postalCode      String
   status          CustomerStatus @default(ACTIVE)
   /// `customers.id` in the Laravel backend. Kept for the data migration and for Firestore consultation rooms,
@@ -318,11 +319,13 @@ model Customer {
   createdAt       DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
 
-  region        Region                  @relation(fields: [regionCode], references: [code], onDelete: Restrict)
+  region        Region?                 @relation(fields: [regionCode], references: [code], onDelete: Restrict)
   refreshTokens CustomerRefreshToken[]
   otpChallenges CustomerOtpChallenge[]
   patients      Patient[]
   reviews       Review[]
+  legacyOrders  LegacyOrder[]
+  legacyBalance CustomerLegacyBalance?
 
   @@index([regionCode])
   @@map("customers")
@@ -385,6 +388,57 @@ model Patient {
 
   @@index([customerId])
   @@map("patients")
+}
+
+// ─── Imported from Laravel ───────────────────────────────────────────────────
+
+/// A finished order from the Laravel backend, kept as a read-only record so the customer still sees their history.
+/// It is not a NestJS order: the clinic or practitioner it belonged to was not migrated one to one, so only what the
+/// customer saw is kept (names, items, totals, date), never anything to act on.
+model LegacyOrder {
+  id           String   @id @default(uuid()) @db.Uuid
+  customerId   String   @db.Uuid
+  /// `orders.id` in Laravel; makes the import safe to repeat.
+  legacyId     Int      @unique
+  /// The Laravel invoice number.
+  code         String   @unique
+  /// Laravel status: `complete`, `cancel` or `cancel-by-user`. Open orders are not imported.
+  legacyStatus String
+  /// complete, in practice homecare, ots or consultation (Laravel `service_type`).
+  serviceType  String?
+  scheduledAt  DateTime @db.Timestamptz(3)
+  /// Name of the hospital or doctor the order was for.
+  partnerName  String?
+  patientName  String
+  items        Json
+  totalOrder   Decimal  @db.Decimal(14, 2)
+  discount     Decimal  @default(0) @db.Decimal(14, 2)
+  latitude     Decimal? @db.Decimal(9, 6)
+  longitude    Decimal? @db.Decimal(9, 6)
+  reviewRating Int?
+  reviewNotes  String?
+  createdAt    DateTime @db.Timestamptz(3)
+  importedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@map("legacy_orders")
+}
+
+/// What the Laravel customer wallet held at import (plan C2): locked until the customer withdraws it once. Nothing
+/// is credited to it any more; new refunds go back to the payment method.
+model CustomerLegacyBalance {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @unique @db.Uuid
+  amount     Decimal  @db.Decimal(14, 2)
+  /// LOCKED until it is paid out or written off by finance.
+  status     String   @default("LOCKED")
+  importedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_legacy_balances")
 }
 
 // ─── Vouchers ────────────────────────────────────────────────────────────────

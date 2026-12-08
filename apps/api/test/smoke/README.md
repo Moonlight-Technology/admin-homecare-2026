@@ -170,3 +170,18 @@ orders, payment (open attempts are reused, so Midtrans is not called; notificati
 told once at payment, approval ending the customer's right to cancel, tracking, cancelling a paid and an unpaid order with
 the refund, homecare visit fee and address, booking for someone else, and expiry counted from payment through the real
 worker (the scenario waits up to about 80 s). From 2026-12-11 it also covers vouchers (discount on services only, minimums, expired and switched-off codes, one redemption per order, earning and commission before the discount) and reviews (one per completed order, clinic rating and masked public reviews). Last run 2026-12-11: 120 checks passed and the schema was removed.
+
+## Import from Laravel (isolated PostgreSQL + real HTTP)
+
+```powershell
+$env:SMOKE_ALLOW_ISOLATED_SCHEMA = '1'
+$env:SMOKE_ONLY_ETL = '1'
+node --env-file=.env test/smoke/practitioner-documents.mjs
+```
+
+Runs `src/etl` (built into `dist/etl`, so run `nest build` first) against the throwaway schema with synthetic Laravel rows, then
+proves over HTTP that an imported customer can use the app: a dry run writes nothing, apply creates the customer, finished
+orders, voucher and locked balance, a second run changes nothing, the old bcrypt password signs in and is replaced by Argon2id,
+old orders are readable only by their owner, and the imported voucher is offered. Last run 2026-12-12: 39 checks passed. The
+shared dev database can be slow to wake; if a run dies with `P1001`, `P2024` or a 503 at the fixtures step, repeat it.
+

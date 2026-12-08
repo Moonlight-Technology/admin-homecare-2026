@@ -35,6 +35,7 @@ function setup(overrides: { customer?: unknown; refreshToken?: unknown; region?:
       return { id: 'c-new' };
     }),
     update: jest.fn(async () => ({})),
+    updateMany: jest.fn(async () => ({ count: 1 })),
   };
   const customerRefreshToken = {
     findUnique: jest.fn(async () => overrides.refreshToken ?? null),
@@ -56,6 +57,7 @@ function setup(overrides: { customer?: unknown; refreshToken?: unknown; region?:
   const passwords = {
     verify: jest.fn(async (hash: string | null, password: string) => hash === 'hash' && password === 'correct-password'),
     hash: jest.fn(async () => 'new-hash'),
+    isLegacy: jest.fn((hash: string | null) => typeof hash === 'string' && hash.startsWith('$2y$')),
   } as unknown as PasswordService;
   const audit = { record: jest.fn(async () => undefined) } as unknown as AuditService;
   const otp = { send: jest.fn(async () => ({ challengeId: 'ch-1', phone: '62812•••••890' })) } as unknown as CustomerOtpService;
@@ -136,6 +138,31 @@ describe('CustomerAuthService.login', () => {
     ]);
     expect(new Set(messages).size).toBe(1);
     expect(malformed.passwords.verify).toHaveBeenCalled();
+  });
+});
+
+describe('CustomerAuthService.login with an imported Laravel hash', () => {
+  it('replaces the bcrypt hash with an Argon2id one after the password was proven right', async () => {
+    const { service, customer, passwords } = setup({ customer: { id: 'c1', passwordHash: '$2y$10$legacyhash', status: 'ACTIVE' } });
+    (passwords.verify as jest.Mock).mockResolvedValueOnce(true);
+    await service.login('081234567890', 'correct-password', source);
+    expect(customer.updateMany).toHaveBeenCalledWith({ where: { id: 'c1', passwordHash: '$2y$10$legacyhash' }, data: { passwordHash: 'new-hash' } });
+  });
+
+  it('leaves a current hash alone, and a wrong password never touches the hash', async () => {
+    const current = setup({ customer: { id: 'c1', passwordHash: 'hash', status: 'ACTIVE' } });
+    await current.service.login('081234567890', 'correct-password', source);
+    expect(current.customer.updateMany).not.toHaveBeenCalled();
+    const wrong = setup({ customer: { id: 'c1', passwordHash: '$2y$10$legacyhash', status: 'ACTIVE' } });
+    await expect(wrong.service.login('081234567890', 'wrong-password', source)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(wrong.customer.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('still signs in when the upgrade fails', async () => {
+    const { service, customer, passwords } = setup({ customer: { id: 'c1', passwordHash: '$2y$10$legacyhash', status: 'ACTIVE' } });
+    (passwords.verify as jest.Mock).mockResolvedValueOnce(true);
+    customer.updateMany.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.login('081234567890', 'correct-password', source)).resolves.toMatchObject({ accessToken: 'access-token' });
   });
 });
 

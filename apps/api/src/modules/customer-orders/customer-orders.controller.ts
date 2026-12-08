@@ -6,7 +6,7 @@ import type { AuthenticatedRequest, CustomerContext } from '../../common/access/
 import { AppError } from '../../common/errors/app-error';
 import { auditSource } from '../audit/audit.service';
 import { CustomerOrdersService } from './customer-orders.service';
-import { CustomerCancelOrderDto, CustomerCreateOrderDto, CustomerOrdersQueryDto, CustomerReviewDto } from './dto/customer-order.dto';
+import { CustomerArchiveQueryDto, CustomerCancelOrderDto, CustomerCreateOrderDto, CustomerOrdersQueryDto, CustomerReviewDto } from './dto/customer-order.dto';
 
 const CODE = /^NK-[0-9]{6}-[A-Z0-9]{6}$/;
 const orderCode = (value: string) => {
@@ -40,6 +40,19 @@ export class CustomerOrdersController {
   @RequireCustomer()
   list(@CurrentCustomer() customer: CustomerContext, @Query() query: CustomerOrdersQueryDto) {
     return this.orders.list(customer.customerId, query);
+  }
+
+  @Get('archive')
+  @ApiOperation({ summary: 'Finished orders imported from Laravel', description: 'Read-only history. Codes are the old invoice numbers. They are not orders of this system: no payment, tracking, cancel or review.' })
+  @RequireCustomer()
+  archive(@CurrentCustomer() customer: CustomerContext, @Query() query: CustomerArchiveQueryDto) {
+    return this.orders.archive(customer.customerId, query);
+  }
+
+  @Get('archive/:code')
+  @RequireCustomer()
+  archiveDetail(@CurrentCustomer() customer: CustomerContext, @Param('code') code: string) {
+    return this.orders.archiveDetail(customer.customerId, code.slice(0, 100));
   }
 
   @Get(':code')
