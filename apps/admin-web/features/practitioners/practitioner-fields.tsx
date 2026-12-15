@@ -79,7 +79,7 @@ export function PractitionerFields({ values, onChange, errors }: { values: Pract
 
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-semibold text-ink">Kredensial <span className="text-danger" aria-hidden>*</span></legend>
-        <p className="-mt-3 text-xs text-muted">STR yang masih berlaku wajib ada. SIP dapat ditambahkan per tempat praktik.</p>
+        <p className="pt-2 text-xs text-muted">STR yang masih berlaku wajib ada. SIP dapat ditambahkan per tempat praktik.</p>
         {errors.credentials && <Alert>{errors.credentials[0]}</Alert>}
         {values.credentials.map((credential, index) => (
           <div key={index} className="space-y-3 rounded-[var(--radius-input)] border border-line p-4">
