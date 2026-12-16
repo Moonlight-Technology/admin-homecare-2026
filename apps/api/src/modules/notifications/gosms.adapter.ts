@@ -25,8 +25,9 @@ export class GoSmsAdapter {
     try {
       const response = await this.request(target, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.config.get<number>('GO_SMS_TIMEOUT_MS', 10000)), headers: { Authorization: `Bearer ${this.config.getOrThrow<string>('GO_SMS_API_KEY')}`, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ to: phone, message, ...(this.config.get<string>('GO_SMS_SENDER') ? { sender: this.config.get<string>('GO_SMS_SENDER') } : {}) }) });
       if ([401, 403, 429].includes(response.status)) throw new DeliveryError('SMS_PROVIDER_PAUSED', 'pause');
-      if (!response.ok) throw new DeliveryError('SMS_HTTP_RESULT_UNKNOWN', 'unknown');
+      if (!response.ok) throw new DeliveryError(`SMS_HTTP_${response.status}`, response.status >= 400 && response.status < 500 ? 'permanent' : 'unknown');
       const result = await response.json() as { success?: boolean; data?: { queued?: number; failed?: number; id?: string } };
+      if (typeof result.data?.failed === 'number' && result.data.failed > 0 && result.data.queued === 0) throw new DeliveryError('SMS_PROVIDER_REJECTED', 'permanent');
       if (result.success !== true || result.data?.queued !== 1 || result.data?.failed !== 0) throw new DeliveryError('SMS_BUSINESS_RESULT_UNKNOWN', 'unknown');
       return { accepted: true, messageId: typeof result.data.id === 'string' ? result.data.id.slice(0, 250) : null };
     } catch (error) { throw error instanceof DeliveryError ? error : new DeliveryError('SMS_RESULT_UNKNOWN', 'unknown'); }

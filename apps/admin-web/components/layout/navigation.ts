@@ -6,6 +6,7 @@ import {
   Database,
   FileCheck2,
   LayoutDashboard,
+  MessageSquareText,
   ScrollText,
   Stethoscope,
   Store,
@@ -32,6 +33,7 @@ export const PLATFORM_NAV: NavItem[] = [
   { label: 'Pengguna', href: '/admin/users', icon: UserCog, permission: 'platform-user:read', ready: true },
   { label: 'Customer', href: '/admin/customers', icon: Users, permission: 'platform-user:read', ready: true },
   { label: 'Audit Log', href: '/admin/audit-logs', icon: ScrollText, permission: 'audit:read', ready: true },
+  { label: 'Log GoSMS', href: '/admin/sms-logs', icon: MessageSquareText, permission: 'audit:read', ready: true },
 ];
 
 export const CLINIC_NAV: NavItem[] = [

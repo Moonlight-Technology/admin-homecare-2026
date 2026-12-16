@@ -19,6 +19,7 @@ import { FinanceModule } from './modules/finance/finance.module';
 import { MasterDataModule } from './modules/master-data/master-data.module';
 import { HealthController } from './modules/health/health.controller';
 import { OrdersModule } from './modules/orders/orders.module';
+import { NotificationLogsController } from './modules/notifications/notification-logs.controller';
 import { PartnerModule } from './modules/partner/partner.module';
 import { PractitionersModule } from './modules/practitioners/practitioners.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -45,7 +46,7 @@ import { UsersModule } from './modules/users-access/users.module';
     PartnerModule,
     FinanceModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, NotificationLogsController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessGuard },

@@ -198,6 +198,10 @@ describe('prepared GoSMS adapter', () => {
     expect(await new GoSmsAdapter(smsConfig(), request).send('081234567890', 'OTP test', 'OTP')).toEqual({ accepted: true, messageId: null });
     request.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: false }) });
     await expect(new GoSmsAdapter(smsConfig(), request).send('081234567890', 'test', 'OTP')).rejects.toMatchObject({ kind: 'unknown' });
+    request.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: false, data: { queued: 0, failed: 1 } }) });
+    await expect(new GoSmsAdapter(smsConfig(), request).send('081234567890', 'test', 'OTP')).rejects.toMatchObject({ safeCode: 'SMS_PROVIDER_REJECTED', kind: 'permanent' });
+    request.mockResolvedValueOnce({ ok: false, status: 400 });
+    await expect(new GoSmsAdapter(smsConfig(), request).send('081234567890', 'test', 'OTP')).rejects.toMatchObject({ safeCode: 'SMS_HTTP_400', kind: 'permanent' });
   });
   it('does not blindly retry timeout or provider failure', async () => {
     const request = jest.fn().mockRejectedValue(new Error('secret-provider-response'));
