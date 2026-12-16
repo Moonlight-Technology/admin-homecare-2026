@@ -51,7 +51,7 @@ export default function CustomersPage() {
   return (
     <>
       <PageHeader title="Customer" breadcrumbs={[{ label: 'Dashboard', href: '/admin' }, { label: 'Customer' }]} description="Pantau customer baru, verifikasi nomor, dan aktivitas akun yang sudah terdaftar." />
-      <Alert tone="warning" className="mb-5">Kanal OTP SMS belum aktif, sehingga kode belum bisa diterima. Akun tetap tercatat; customer yang belum verifikasi dapat melanjutkan pendaftaran dengan nomor dan password yang sama setelah kanal SMS tersedia.</Alert>
+      <Alert tone="warning" className="mb-5">Pengiriman OTP SMS belum aktif. Akun customer yang sudah dibuat tetap tercatat dan dapat dipantau di sini, termasuk waktu permintaan OTP terakhir.</Alert>
       <Card>
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-3 sm:p-5">
           <Input icon={Search} aria-label="Cari customer" placeholder="Nama, nomor HP, atau email..." maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
