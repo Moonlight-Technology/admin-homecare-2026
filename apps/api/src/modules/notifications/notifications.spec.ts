@@ -37,7 +37,7 @@ describe('notification configuration', () => {
     expect(() => notificationConfig({ NOTIFICATIONS_ENABLED: 'true', NOTIFICATIONS_MODE: 'live' })).toThrow('LIVE_FROM');
     expect(() => notificationConfig({ NOTIFICATIONS_ENABLED: 'true', NOTIFICATIONS_MODE: 'live', NOTIFICATIONS_LIVE_FROM: new Date().toISOString() })).toThrow('allowlist');
   });
-  it('rejects insecure SMTP, mismatched sender, unsafe URL and SMS live routing', () => {
+  it('rejects insecure SMTP, mismatched sender, unsafe URL and unconfirmed SMS', () => {
     const env = { ...base, NOTIFICATIONS_ENABLED: 'true', NOTIFICATIONS_MODE: 'live', NOTIFICATIONS_EMAIL_ENABLED: 'true', NOTIFICATIONS_LIVE_FROM: new Date().toISOString(), NOTIFICATIONS_RECIPIENT_ALLOWLIST: 'user@example.test', SMTP_USER: 'sender@gmail.com', SMTP_PASSWORD: 'fake-app-password', MAIL_FROM_ADDRESS: 'sender@gmail.com' };
     expect(notificationConfig(env).SMTP_REQUIRE_TLS).toBe(true);
     expect(() => notificationConfig({ ...env, SMTP_REQUIRE_TLS: 'false' })).toThrow();
@@ -46,6 +46,12 @@ describe('notification configuration', () => {
     expect(() => notificationConfig({ ...env, MAIL_FROM_ADDRESS: 'other@gmail.com' })).toThrow();
     expect(() => notificationConfig({ ...env, INVITATION_URL: 'javascript:bad' })).toThrow();
     expect(() => notificationConfig({ ...env, NOTIFICATIONS_SMS_ENABLED: 'true' })).toThrow('SMS');
+  });
+  it('accepts confirmed OTP SMS without SMTP and validates the provider settings', () => {
+    const env = { NODE_ENV: 'production', NOTIFICATIONS_ENABLED: 'true', NOTIFICATIONS_MODE: 'live', NOTIFICATIONS_SMS_ENABLED: 'true', NOTIFICATIONS_LIVE_FROM: '2026-12-16T09:00:00Z', GO_SMS_CONTRACT: 'legacy-v2-confirmed', GO_SMS_BASE_URL: 'https://provider.example.test/api/v2', GO_SMS_API_KEY: 'test-key', GO_SMS_OTP_PATH: '/sms-otp/send' };
+    expect(notificationConfig(env).NOTIFICATIONS_SMS_ENABLED).toBe(true);
+    expect(() => notificationConfig({ ...env, GO_SMS_BASE_URL: 'http://provider.example.test' })).toThrow('HTTPS');
+    expect(() => notificationConfig({ ...env, GO_SMS_OTP_PATH: '//evil.test' })).toThrow('GO_SMS_OTP_PATH');
   });
   it('rejects malformed allowlist, cutoff, and quota', () => {
     expect(() => notificationConfig({ NOTIFICATIONS_RECIPIENT_ALLOWLIST: 'not-email' })).toThrow();
@@ -129,6 +135,32 @@ describe('account eligibility and recipient routing', () => {
   });
 });
 
+describe('OTP SMS eligibility', () => {
+  const otpEvent = (extra: Record<string, unknown> = {}) => event({ eventType: 'PHONE_OTP_REQUESTED', entityType: 'CustomerOtpChallenge', entityId: 'challenge-1', payload: { phone: '6281234567890', code: '123456', expiresAt: '2026-12-16T10:00:00.000Z' }, ...extra });
+  const challenge = () => ({ phone: '6281234567890', expiresAt: new Date('2026-12-16T10:00:00.000Z'), consumedAt: null, customer: { status: 'ACTIVE' } });
+  it('routes only the active challenge to its stored phone', async () => {
+    const lookup = jest.fn().mockResolvedValue(challenge());
+    const router = new NotificationRouter({ customerOtpChallenge: { findUnique: lookup } } as unknown as PrismaService, config({ NOTIFICATIONS_SMS_ENABLED: true }));
+    expect(await router.resolve(otpEvent(), undefined, new Date('2026-12-16T09:59:00Z'))).toMatchObject({ channel: 'SMS', outcome: 'READY', recipients: ['6281234567890'] });
+    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'challenge-1' } }));
+  });
+  it('skips expired or consumed challenges and blocks mismatched payloads', async () => {
+    const lookup = jest.fn().mockResolvedValue(challenge());
+    const router = new NotificationRouter({ customerOtpChallenge: { findUnique: lookup } } as unknown as PrismaService, config({ NOTIFICATIONS_SMS_ENABLED: true }));
+    const now = new Date('2026-12-16T09:59:00Z');
+    expect((await router.resolve(otpEvent({ payload: { phone: '6289999999999', code: '123456', expiresAt: '2026-12-16T10:00:00.000Z' } }), undefined, now)).code).toBe('OTP_PAYLOAD_MISMATCH');
+    lookup.mockResolvedValueOnce({ ...challenge(), consumedAt: now });
+    expect((await router.resolve(otpEvent(), undefined, now)).code).toBe('OTP_SUPERSEDED_OR_EXPIRED');
+    expect((await router.resolve(otpEvent(), undefined, new Date('2026-12-16T10:01:00Z'))).code).toBe('OTP_SUPERSEDED_OR_EXPIRED');
+  });
+  it('uses the signed-in partner challenge when the event belongs to a partner', async () => {
+    const lookup = jest.fn().mockResolvedValue({ phone: '6281234567890', expiresAt: new Date('2026-12-16T10:00:00.000Z'), consumedAt: null, user: { status: 'ACTIVE' } });
+    const router = new NotificationRouter({ otpChallenge: { findUnique: lookup } } as unknown as PrismaService, config({ NOTIFICATIONS_SMS_ENABLED: true }));
+    const route = await router.resolve(otpEvent({ entityType: 'OtpChallenge' }), undefined, new Date('2026-12-16T09:59:00Z'));
+    expect(route).toMatchObject({ channel: 'SMS', outcome: 'READY', recipients: ['6281234567890'] });
+  });
+});
+
 describe('SMTP adapter and safe templates', () => {
   it('escapes HTML and excludes patient/review fields', () => {
     const rendered = renderEmail('ORDER_SUBMITTED', { code: '<script>evil</script>', reason: 'PRIVATE-REASON', patientSnapshot: { name: 'PRIVATE-PATIENT' }, scheduledAt: '2026-12-01T03:00:00Z', timezone: 'Asia/Makassar' }, base.WEB_ORIGIN);
@@ -177,12 +209,13 @@ describe('prepared GoSMS adapter', () => {
 describe('worker safety', () => {
   function setup(extra: Record<string, unknown> = {}) {
     const cfg = config({ NOTIFICATIONS_ENABLED: true, NOTIFICATIONS_MODE: 'live', NOTIFICATIONS_EMAIL_ENABLED: true, NOTIFICATIONS_LIVE_FROM: '2026-01-01T00:00:00Z', ...extra });
-    const repository = { heartbeat: jest.fn(), simulate: jest.fn(), maintenance: jest.fn(), recoverExpired: jest.fn(), materialize: jest.fn(), claim: jest.fn().mockResolvedValueOnce({ id: 'delivery', outboxId: 'event', recipientEncrypted: 'encrypted', attempts: 0, leaseToken: 'lease' }).mockResolvedValue(null), submitted: jest.fn().mockResolvedValue(true), reserveBudget: jest.fn().mockResolvedValue(null), finish: jest.fn(), pause: jest.fn() };
-    const router = { cipher: { decrypt: () => 'user@example.test' }, resolve: jest.fn().mockResolvedValue({ outcome: 'READY', recipients: ['user@example.test'], payload: { invitationUrl: `${base.INVITATION_URL}?token=fake` } }) };
+    const repository = { heartbeat: jest.fn(), simulate: jest.fn(), maintenance: jest.fn(), recoverExpired: jest.fn(), materialize: jest.fn(), claim: jest.fn().mockResolvedValueOnce({ id: 'delivery', outboxId: 'event', channel: 'EMAIL', recipientEncrypted: 'encrypted', attempts: 0, leaseToken: 'lease' }).mockResolvedValue(null), submitted: jest.fn().mockResolvedValue(true), reserveBudget: jest.fn().mockResolvedValue(null), finish: jest.fn(), pause: jest.fn() };
+    const router = { cipher: { decrypt: () => 'user@example.test' }, resolve: jest.fn().mockResolvedValue({ channel: 'EMAIL', outcome: 'READY', recipients: ['user@example.test'], payload: { invitationUrl: `${base.INVITATION_URL}?token=fake` } }) };
     const email = { send: jest.fn().mockResolvedValue('id') };
+    const sms = { send: jest.fn().mockResolvedValue({ accepted: true, messageId: 'sms-id' }) };
     const db = { notificationOutbox: { findUniqueOrThrow: jest.fn().mockResolvedValue(event({ createdAt: new Date() })) } };
-    const worker = new NotificationWorker(db as unknown as PrismaService, cfg, repository as unknown as NotificationRepository, router as unknown as NotificationRouter, email as unknown as GmailSmtpAdapter);
-    return { worker, repository, router, email };
+    const worker = new NotificationWorker(db as unknown as PrismaService, cfg, repository as unknown as NotificationRepository, router as unknown as NotificationRouter, email as unknown as GmailSmtpAdapter, sms as unknown as GoSmsAdapter);
+    return { worker, repository, router, email, sms };
   }
   it('does nothing when disabled', async () => { const t = setup({ NOTIFICATIONS_ENABLED: false }); await t.worker.tick(); expect(t.repository.claim).not.toHaveBeenCalled(); expect(t.email.send).not.toHaveBeenCalled(); });
   it('simulates without touching live claims or sending', async () => { const t = setup({ NOTIFICATIONS_MODE: 'dry-run' }); await t.worker.tick(); expect(t.repository.simulate).toHaveBeenCalled(); expect(t.repository.materialize).not.toHaveBeenCalled(); expect(t.email.send).not.toHaveBeenCalled(); });
@@ -191,8 +224,19 @@ describe('worker safety', () => {
   it('marks SMTP accepted, not delivered', async () => { const t = setup(); await t.worker.tick(); expect(t.repository.finish).toHaveBeenCalledWith(expect.anything(), 'ACCEPTED', null, { messageId: 'id' }); });
   it('does not retry an ambiguous provider result', async () => { const t = setup(); t.email.send.mockRejectedValue(new DeliveryError('SMTP_RESULT_UNKNOWN', 'unknown')); await t.worker.tick(); expect(t.repository.finish).toHaveBeenCalledWith(expect.anything(), 'UNKNOWN', 'SMTP_RESULT_UNKNOWN'); });
   it('retries transient rejection with backoff', async () => { const t = setup(); t.email.send.mockRejectedValue(new DeliveryError('SMTP_TEMPORARY_REJECTION', 'transient')); await t.worker.tick(); expect(t.repository.finish).toHaveBeenCalledWith(expect.anything(), 'PENDING', 'SMTP_TEMPORARY_REJECTION', expect.objectContaining({ availableAt: expect.any(Date) })); });
-  it('pauses the shared channel on auth failure', async () => { const t = setup(); t.email.send.mockRejectedValue(new DeliveryError('SMTP_AUTH_PAUSED', 'pause')); await t.worker.tick(); expect(t.repository.pause).toHaveBeenCalledWith('SMTP_AUTH_PAUSED', expect.any(Date)); });
+  it('pauses the shared channel on auth failure', async () => { const t = setup(); t.email.send.mockRejectedValue(new DeliveryError('SMTP_AUTH_PAUSED', 'pause')); await t.worker.tick(); expect(t.repository.pause).toHaveBeenCalledWith('SMTP_AUTH_PAUSED', expect.any(Date), 'EMAIL'); });
   it('does not spend an SMTP call when shared quota is exhausted', async () => { const t = setup(); const next = new Date(Date.now() + 60000); t.repository.reserveBudget.mockResolvedValue(next); await t.worker.tick(); expect(t.email.send).not.toHaveBeenCalled(); expect(t.repository.finish).toHaveBeenCalledWith(expect.anything(), 'PENDING', 'CHANNEL_PAUSED_OR_RATE_LIMITED', { availableAt: next }); });
   it('does not send after stop is requested', async () => { const t = setup(); t.worker.stop(); await t.worker.tick(); expect(t.repository.claim).not.toHaveBeenCalled(); expect(t.email.send).not.toHaveBeenCalled(); });
   it('enforces maximum retry attempts', async () => { const t = setup({ NOTIFICATIONS_MAX_ATTEMPTS: 1 }); t.email.send.mockRejectedValue(new DeliveryError('SMTP_TEMPORARY_REJECTION', 'transient')); await t.worker.tick(); expect(t.repository.finish).toHaveBeenCalledWith(expect.anything(), 'FAILED', 'SMTP_TEMPORARY_REJECTION'); });
+  it('sends OTP through SMS when email is disabled', async () => {
+    const t = setup({ NOTIFICATIONS_EMAIL_ENABLED: false, NOTIFICATIONS_SMS_ENABLED: true });
+    t.repository.claim.mockReset().mockResolvedValueOnce({ id: 'delivery', outboxId: 'event', channel: 'SMS', recipientEncrypted: 'encrypted', attempts: 0, leaseToken: 'lease' }).mockResolvedValue(null);
+    t.router.cipher.decrypt = () => '6281234567890';
+    t.router.resolve.mockResolvedValue({ channel: 'SMS', outcome: 'READY', recipients: ['6281234567890'], payload: { code: '123456' } });
+    await t.worker.tick();
+    expect(t.sms.send).toHaveBeenCalledWith('6281234567890', expect.stringContaining('123456'), 'OTP');
+    expect(t.email.send).not.toHaveBeenCalled();
+    expect(t.repository.reserveBudget).toHaveBeenCalledWith('SMS');
+    expect(t.repository.finish).toHaveBeenCalledWith(expect.anything(), 'ACCEPTED', null, { messageId: 'sms-id' });
+  });
 });

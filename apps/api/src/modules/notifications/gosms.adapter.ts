@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DeliveryError } from './gmail-smtp.adapter';
 
 export function normalizeIndonesianPhone(input: string) {
@@ -8,9 +9,10 @@ export function normalizeIndonesianPhone(input: string) {
   return value;
 }
 
-/** Prepared for the audited legacy v2 contract only. No SMS event routing until customer identity/consent is defined. */
+/** GoSMS legacy v2 adapter; a provider acknowledgment is not proof of handset delivery. */
+@Injectable()
 export class GoSmsAdapter {
-  constructor(private readonly config: ConfigService, private readonly request: typeof fetch = fetch) {}
+  constructor(private readonly config: ConfigService, @Optional() @Inject('GO_SMS_FETCH') private readonly request: typeof fetch = fetch) {}
   async send(to: string, message: string, purpose: 'OTP' | 'TRANSACTIONAL') {
     if (!this.config.get<boolean>('NOTIFICATIONS_ENABLED') || this.config.get<string>('NOTIFICATIONS_MODE') !== 'live' || !this.config.get<boolean>('NOTIFICATIONS_SMS_ENABLED') || this.config.get<string>('GO_SMS_CONTRACT') !== 'legacy-v2-confirmed') throw new DeliveryError('SMS_DISABLED_OR_UNCONFIRMED', 'permanent');
     const base = new URL(this.config.getOrThrow<string>('GO_SMS_BASE_URL'));

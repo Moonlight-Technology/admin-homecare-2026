@@ -1,4 +1,5 @@
 import { isEmail } from 'class-validator';
+import { normalizeIndonesianPhone } from './gosms.adapter';
 
 /** Fail closed; these values are shared by the API, CLI and dedicated worker. */
 export function notificationConfig(env: Record<string, unknown>) {
@@ -24,7 +25,7 @@ export function notificationConfig(env: Record<string, unknown>) {
   const cutoff = String(env.NOTIFICATIONS_LIVE_FROM ?? '');
   if (cutoff && (!/^\d{4}-\d\d-\d\dT.*Z$/.test(cutoff) || !Number.isFinite(Date.parse(cutoff)))) throw new Error('NOTIFICATIONS_LIVE_FROM must be a UTC ISO timestamp.');
   const allowlist = String(env.NOTIFICATIONS_RECIPIENT_ALLOWLIST ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
-  if (allowlist.some((v) => !isEmail(v))) throw new Error('Notification allowlist must contain valid email addresses.');
+  if (allowlist.some((v) => { try { return !isEmail(v) && normalizeIndonesianPhone(v) !== v; } catch { return true; } })) throw new Error('Notification allowlist must contain valid email addresses or normalized Indonesian phone numbers.');
   if (enabled && mode === 'live') {
     if (!cutoff) throw new Error('Live notifications require NOTIFICATIONS_LIVE_FROM to protect old backlog.');
     if (env.NODE_ENV !== 'production' && allowlist.length === 0) throw new Error('Non-production live notifications require a recipient allowlist.');
@@ -38,8 +39,13 @@ export function notificationConfig(env: Record<string, unknown>) {
         if (url.username || url.password || url.search || url.hash || (env.NODE_ENV === 'production' && url.protocol !== 'https:') || !['http:', 'https:'].includes(url.protocol)) throw new Error(`${key} is not a safe application URL.`);
       }
     }
-    // No customer-contact/consent contract exists yet. Do not enable an unused/bypassable SMS switch.
-    if (sms) throw new Error('SMS live routing is not enabled: confirm provider contract and verified customer contacts first.');
+    if (sms) {
+      if (env.GO_SMS_CONTRACT !== 'legacy-v2-confirmed') throw new Error('SMS requires confirmed legacy-v2 GoSMS contract.');
+      let base: URL;
+      try { base = new URL(String(env.GO_SMS_BASE_URL)); } catch { throw new Error('GO_SMS_BASE_URL must be HTTPS.'); }
+      if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) throw new Error('GO_SMS_BASE_URL must be HTTPS without credentials or query.');
+      if (!env.GO_SMS_API_KEY || !/^\/[a-zA-Z0-9/_-]+$/.test(String(env.GO_SMS_OTP_PATH)) || String(env.GO_SMS_OTP_PATH).startsWith('//')) throw new Error('SMS requires GO_SMS_API_KEY and a valid GO_SMS_OTP_PATH.');
+    }
   }
   return {
     NOTIFICATIONS_ENABLED: enabled, NOTIFICATIONS_MODE: mode, NOTIFICATIONS_EMAIL_ENABLED: email,
@@ -52,6 +58,8 @@ export function notificationConfig(env: Record<string, unknown>) {
     MAIL_TRANSPORT: 'smtp', MAIL_FROM_NAME: String(env.MAIL_FROM_NAME ?? 'Nakes'),
     SMTP_MAX_MESSAGES_PER_MINUTE: int('SMTP_MAX_MESSAGES_PER_MINUTE', 5, 1, 60),
     SMTP_MAX_MESSAGES_PER_DAY: int('SMTP_MAX_MESSAGES_PER_DAY', 100, 1, 500),
+    GO_SMS_MAX_MESSAGES_PER_MINUTE: int('GO_SMS_MAX_MESSAGES_PER_MINUTE', 10, 1, 60),
+    GO_SMS_MAX_MESSAGES_PER_DAY: int('GO_SMS_MAX_MESSAGES_PER_DAY', 500, 1, 5000),
     GO_SMS_TIMEOUT_MS: int('GO_SMS_TIMEOUT_MS', 10000, 1000, 30000),
   };
 }

@@ -18,14 +18,15 @@ async function main() {
       if (process.argv.includes('--health') && !app.get(ConfigService).get<boolean>('NOTIFICATIONS_ENABLED')) {
         console.log('NOTIFICATIONS_DISABLED'); return;
       }
-      const [counts, heartbeat, oldest, pause] = await Promise.all([
+      const [counts, heartbeat, oldest, emailPause, smsPause] = await Promise.all([
         db.notificationDelivery.groupBy({ by: ['status'], _count: true }),
         db.notificationControl.findFirst({ where: { key: { startsWith: 'worker:' } }, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } }),
         db.notificationDelivery.findFirst({ where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
         db.notificationControl.findUnique({ where: { key: 'channel:EMAIL' }, select: { reason: true, pausedUntil: true } }),
+        db.notificationControl.findUnique({ where: { key: 'channel:SMS' }, select: { reason: true, pausedUntil: true } }),
       ]);
       if (process.argv.includes('--health') && (!heartbeat || Date.now() - heartbeat.updatedAt.getTime() > 180000)) throw new Error('WORKER_HEARTBEAT_STALE');
-      console.log(JSON.stringify({ counts, heartbeat, oldestPending: oldest?.createdAt ?? null, emailPause: pause }));
+      console.log(JSON.stringify({ counts, heartbeat, oldestPending: oldest?.createdAt ?? null, emailPause, smsPause }));
     }
   } finally { await app.close(); }
 }

@@ -48,7 +48,7 @@ export class PartnerAuthController {
   @Post('otp/send')
   @ApiOperation({
     summary: 'Send an SMS code to verify a phone number',
-    description: 'Signed-in partners only. Supersedes earlier codes. 429 OTP_RESEND_TOO_SOON (60 s) or OTP_LIMIT_REACHED (5 per hour) carry details.resendAvailableAt. The code is only sent by SMS; SMS delivery is off until the GoSMS contract is confirmed.',
+    description: 'Signed-in partners only. Supersedes earlier codes. 429 OTP_RESEND_TOO_SOON (60 s) or OTP_LIMIT_REACHED (5 per hour) carry details.resendAvailableAt. The code is sent by SMS when the notification worker and confirmed GoSMS configuration are enabled.',
   })
   @Authenticated()
   @HttpCode(HttpStatus.OK)

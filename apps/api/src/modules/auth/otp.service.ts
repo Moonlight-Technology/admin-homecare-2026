@@ -19,8 +19,8 @@ const INVALID_CODE = 'The code is wrong or has expired. Request a new code.';
 
 /**
  * SMS codes for a signed-in partner (plan A7–A8). Only a keyed hash of the code is stored. The code itself travels
- * encrypted through the notification outbox like every other message; SMS delivery stays off until the GoSMS
- * contract is confirmed (see notification.config.ts), so outside development the code can only arrive by SMS.
+ * encrypted through the notification outbox like every other message. Outside development the code can only
+ * arrive by SMS after the notification worker and confirmed GoSMS configuration are enabled.
  */
 @Injectable()
 export class OtpService {

@@ -14,8 +14,8 @@ const PURPOSE = 'PHONE_VERIFICATION' as const;
 /**
  * SMS codes for a signed-in customer. Same rules as the partner `OtpService`: only a keyed hash is stored, the
  * newest code wins, attempts are counted before comparing, and sends are rate limited per customer. The code
- * travels encrypted through the notification outbox; SMS delivery stays off until the GoSMS contract is confirmed,
- * so outside development the code can only arrive by SMS. The code is never part of a response.
+ * travels encrypted through the notification outbox. Outside development the code can only arrive by SMS;
+ * it is never part of an API response.
  */
 @Injectable()
 export class CustomerOtpService {

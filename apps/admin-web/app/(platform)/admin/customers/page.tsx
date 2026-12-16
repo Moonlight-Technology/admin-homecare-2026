@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Search, Users } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { Pagination } from '@/components/data/pagination';
-import { Alert, EmptyState, ErrorState } from '@/components/feedback/states';
+import { EmptyState, ErrorState } from '@/components/feedback/states';
 import { PageHeader } from '@/components/layout/page-header';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/fields';
@@ -51,7 +51,6 @@ export default function CustomersPage() {
   return (
     <>
       <PageHeader title="Customer" breadcrumbs={[{ label: 'Dashboard', href: '/admin' }, { label: 'Customer' }]} description="Pantau customer baru, verifikasi nomor, dan aktivitas akun yang sudah terdaftar." />
-      <Alert tone="warning" className="mb-5">Pengiriman OTP SMS belum aktif. Akun customer yang sudah dibuat tetap tercatat dan dapat dipantau di sini, termasuk waktu permintaan OTP terakhir.</Alert>
       <Card>
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-3 sm:p-5">
           <Input icon={Search} aria-label="Cari customer" placeholder="Nama, nomor HP, atau email..." maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />

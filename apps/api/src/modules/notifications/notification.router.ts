@@ -5,9 +5,12 @@ import { isEmail } from 'class-validator';
 import { PrismaService, type Db } from '../../prisma/prisma.service';
 import { hashToken } from '../auth/tokens';
 import { NotificationCipher } from './notification.crypto';
+import { normalizeIndonesianPhone } from './gosms.adapter';
 
-export type RouteResult = { recipients: string[]; payload: Record<string, unknown>; outcome: 'READY' | 'BLOCKED' | 'SKIPPED'; code: string };
+export type NotificationChannel = 'EMAIL' | 'SMS';
+export type RouteResult = { channel: NotificationChannel; recipients: string[]; payload: Record<string, unknown>; outcome: 'READY' | 'BLOCKED' | 'SKIPPED'; code: string };
 export const accountEvent = (type: string) => ['ACCOUNT_INVITATION', 'PASSWORD_RESET_REQUESTED'].includes(type);
+export const sensitiveEvent = (type: string) => accountEvent(type) || type === 'PHONE_OTP_REQUESTED';
 const reviewerEvents: Record<string, string> = {
   FACILITY_APPLICATION_SUBMITTED: 'facility:review', PRACTITIONER_SUBMITTED: 'practitioner:review', AFFILIATION_PROPOSED: 'practitioner:review',
 };
@@ -20,10 +23,25 @@ export class NotificationRouter {
     this.cipher = new NotificationCipher(config.getOrThrow<string>('CREDENTIAL_ENCRYPTION_KEY'));
   }
 
-  async resolve(event: NotificationOutbox, db: Db = this.prisma): Promise<RouteResult> {
+  async resolve(event: NotificationOutbox, db: Db = this.prisma, now = new Date()): Promise<RouteResult> {
     let payload: Record<string, unknown>;
-    try { payload = this.cipher.decode(event.payload); } catch { return { recipients: [], payload: {}, outcome: 'BLOCKED', code: 'PAYLOAD_UNREADABLE' }; }
-    const result = (outcome: RouteResult['outcome'], code: string, recipients: string[] = []): RouteResult => ({ outcome, code, recipients, payload });
+    const channel: NotificationChannel = event.eventType === 'PHONE_OTP_REQUESTED' ? 'SMS' : 'EMAIL';
+    try { payload = this.cipher.decode(event.payload); } catch { return { channel, recipients: [], payload: {}, outcome: 'BLOCKED', code: 'PAYLOAD_UNREADABLE' }; }
+    const result = (outcome: RouteResult['outcome'], code: string, recipients: string[] = []): RouteResult => ({ channel, outcome, code, recipients, payload });
+    if (channel === 'SMS') {
+      if (!this.config.get<boolean>('NOTIFICATIONS_SMS_ENABLED', false)) return result('BLOCKED', 'SMS_DISABLED');
+      if (!['CustomerOtpChallenge', 'OtpChallenge'].includes(event.entityType)) return result('BLOCKED', 'OTP_ENTITY_UNSUPPORTED');
+      const challenge = event.entityType === 'CustomerOtpChallenge'
+        ? await db.customerOtpChallenge.findUnique({ where: { id: event.entityId }, select: { phone: true, expiresAt: true, consumedAt: true, customer: { select: { status: true } } } })
+        : await db.otpChallenge.findUnique({ where: { id: event.entityId }, select: { phone: true, expiresAt: true, consumedAt: true, user: { select: { status: true } } } });
+      if (!challenge || challenge.consumedAt || challenge.expiresAt <= now) return result('SKIPPED', 'OTP_SUPERSEDED_OR_EXPIRED');
+      const status = 'customer' in challenge ? challenge.customer.status : challenge.user.status;
+      if (status !== 'ACTIVE') return result('SKIPPED', 'OTP_ACCOUNT_INACTIVE');
+      let phone: string;
+      try { phone = normalizeIndonesianPhone(String(payload.phone)); } catch { return result('BLOCKED', 'OTP_INVALID_PHONE'); }
+      if (phone !== challenge.phone || !/^\d{6}$/.test(String(payload.code)) || new Date(String(payload.expiresAt)).getTime() !== challenge.expiresAt.getTime()) return result('BLOCKED', 'OTP_PAYLOAD_MISMATCH');
+      return result('READY', 'READY', [phone]);
+    }
     if (accountEvent(event.eventType)) {
       const invitation = event.eventType === 'ACCOUNT_INVITATION';
       const configured = this.config.get<string>(invitation ? 'INVITATION_URL' : 'PASSWORD_RESET_URL');

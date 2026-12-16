@@ -9,7 +9,7 @@ cd /opt/nakes-admin
 export API_IMAGE="ghcr.io/moonlight-technology/nakes-admin-api:$revision"
 export WEB_IMAGE="ghcr.io/moonlight-technology/nakes-admin-web:$revision"
 compose() { docker compose --project-name nakes-admin -f compose.yml "$@"; }
-compose pull api web
+compose pull api notification-worker web
 compose up -d --wait postgres
 compose run --rm --no-deps api pnpm --filter @nakes/api prisma:deploy
-compose up -d --wait api web
+compose up -d --wait api notification-worker web

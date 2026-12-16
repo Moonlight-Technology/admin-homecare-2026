@@ -126,11 +126,11 @@ Rollback aman: matikan global/email flag dan hentikan worker dengan graceful shu
 
 ## 7. GoSMS: apa yang masih dibutuhkan
 
-`gosms.adapter.ts` tidak dihubungkan ke customer/order routing. Bahkan `NOTIFICATIONS_SMS_ENABLED=true` pada mode live ditolak validator sampai pekerjaan kontrak berikut selesai. Tidak ada fallback otomatis ke SMS saat Gmail gagal.
+`PHONE_OTP_REQUESTED` untuk customer dan partner kini dirutekan ke GoSMS melalui worker khusus. SMS order dan reminder tetap tidak aktif; tidak ada fallback otomatis ke SMS saat Gmail gagal. Pengaktifan live mensyaratkan kontrak legacy v2 dan konfigurasi provider yang valid. Lihat `deploy/admin-vps/README.md` untuk service worker dan urutan deploy.
 
 Dapatkan dokumentasi dari akun GoSMS: endpoint, sender, format nomor, kontrak respons, delivery report, timeout/idempotency, dan persetujuan penerima. Adapter persiapan saat ini hanya mengenali kontrak legacy v2 terkonfirmasi (`GO_SMS_CONTRACT=legacy-v2-confirmed`) dengan `success=true`, `data.queued=1`, `data.failed=0`. Kontrak berbeda membutuhkan perubahan adapter/test; jangan menebak dari HTTP 200. Timeout menjadi UNKNOWN dan tidak retry buta. Endpoint OTP dan transactional terpisah, tidak dipakai saling menggantikan. [Referensi resmi GoSMS](https://gosmsgateway.com/sms-api).
 
-Kontak customer, OTP challenge, dan reminder tetap slice terpisah. Jangan memakai `patientSnapshot.phone`; pasien dan pemesan bisa berbeda. Aktivasi SMS memerlukan implementasi routing/consent dan pengujian provider baru, bukan sekadar mengganti flag.
+OTP hanya dikirim ke nomor pada challenge aktif yang belum kedaluwarsa; tidak memakai `patientSnapshot.phone`. Pengujian provider nyata dan laporan sampai ke ponsel masih diperlukan sebelum menyatakan kanal produksi siap.
 
 ## 8. Pengujian tanpa provider nyata
 

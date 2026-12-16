@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type NotificationDelivery, type NotificationDeliveryStatus, type NotificationOutbox } from '@prisma/client';
 import { PrismaService, type Db } from '../../prisma/prisma.service';
-import { accountEvent, NotificationRouter } from './notification.router';
+import { NotificationRouter, sensitiveEvent, type NotificationChannel } from './notification.router';
 
 @Injectable()
 export class NotificationRepository {
@@ -28,20 +28,20 @@ export class NotificationRepository {
   async materialize(limit: number) {
     for (let index = 0; index < limit; index++) {
       const found = await this.prisma.$transaction(async (tx) => {
-        const [event] = await tx.$queryRaw<NotificationOutbox[]>`SELECT * FROM ${this.table('notification_outbox')} WHERE "materializedAt" IS NULL AND status = 'PENDING' AND "availableAt" <= NOW() ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
+        const [event] = await tx.$queryRaw<NotificationOutbox[]>`SELECT * FROM ${this.table('notification_outbox')} WHERE "materializedAt" IS NULL AND status = 'PENDING' AND "availableAt" <= NOW() ORDER BY CASE WHEN "eventType" = 'PHONE_OTP_REQUESTED' AND "createdAt" > NOW() - INTERVAL '15 minutes' THEN 0 ELSE 1 END, "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!event) return false;
         const cutoff = new Date(this.config.getOrThrow<string>('NOTIFICATIONS_LIVE_FROM'));
         if (event.createdAt < cutoff) {
-          await tx.notificationOutbox.update({ where: { id: event.id }, data: { materializedAt: new Date(), skipReason: 'BEFORE_LIVE_CUTOFF', ...(accountEvent(event.eventType) ? { payload: { redacted: true } } : {}) } });
+          await tx.notificationOutbox.update({ where: { id: event.id }, data: { materializedAt: new Date(), skipReason: 'BEFORE_LIVE_CUTOFF', ...(sensitiveEvent(event.eventType) ? { payload: { redacted: true } } : {}) } });
           return true;
         }
         const route = await this.router.resolve(event, tx);
         const recipients = route.recipients.length ? route.recipients : [null];
         for (const recipient of recipients) {
           const recipientKey = recipient ? this.router.cipher.recipientKey(recipient) : 'unresolved';
-          await tx.notificationDelivery.createMany({ data: [{ outboxId: event.id, recipientKey, recipientEncrypted: recipient ? this.router.cipher.encrypt(recipient) : null, status: route.outcome === 'READY' ? 'PENDING' : route.outcome, lastErrorCode: route.outcome === 'READY' ? null : route.code }], skipDuplicates: true });
+          await tx.notificationDelivery.createMany({ data: [{ outboxId: event.id, channel: route.channel, recipientKey, recipientEncrypted: recipient ? this.router.cipher.encrypt(recipient) : null, status: route.outcome === 'READY' ? 'PENDING' : route.outcome, lastErrorCode: route.outcome === 'READY' ? null : route.code }], skipDuplicates: true });
         }
-        await tx.notificationOutbox.update({ where: { id: event.id }, data: { materializedAt: new Date(), ...(route.outcome === 'SKIPPED' ? { skipReason: route.code, ...(accountEvent(event.eventType) ? { payload: { redacted: true } } : {}) } : {}) } });
+        await tx.notificationOutbox.update({ where: { id: event.id }, data: { materializedAt: new Date(), ...(route.outcome === 'SKIPPED' ? { skipReason: route.code, ...(sensitiveEvent(event.eventType) ? { payload: { redacted: true } } : {}) } : {}) } });
         return true;
       });
       if (!found) break;
@@ -55,26 +55,30 @@ export class NotificationRepository {
   }
 
   async claim(): Promise<NotificationDelivery | null> {
+    const channels: NotificationChannel[] = [];
+    if (this.config.get<boolean>('NOTIFICATIONS_EMAIL_ENABLED', false)) channels.push('EMAIL');
+    if (this.config.get<boolean>('NOTIFICATIONS_SMS_ENABLED', false)) channels.push('SMS');
+    if (!channels.length) return null;
     const token = randomUUID();
     const [delivery] = await this.prisma.$queryRaw<NotificationDelivery[]>`
       UPDATE ${this.table('notification_deliveries')} SET status = 'PROCESSING', "leaseToken" = ${token}::uuid,
       "leaseUntil" = NOW() + INTERVAL '5 minutes', "submittedAt" = NULL, "updatedAt" = NOW()
-      WHERE id = (SELECT id FROM ${this.table('notification_deliveries')} WHERE status = 'PENDING' AND channel = 'EMAIL'
-        AND "availableAt" <= NOW() ORDER BY "availableAt", "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`;
+      WHERE id = (SELECT id FROM ${this.table('notification_deliveries')} WHERE status = 'PENDING' AND channel IN (${Prisma.join(channels)})
+        AND "availableAt" <= NOW() ORDER BY CASE WHEN channel = 'SMS' THEN 0 ELSE 1 END, "availableAt", "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`;
     return delivery ?? null;
   }
 
   /** Serialize quota reservations across replicas, with durable UTC minute/day buckets and circuit breaker. */
-  async reserveBudget() {
+  async reserveBudget(channel: NotificationChannel = 'EMAIL') {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(73738219)`;
-      const pause = await tx.notificationControl.findUnique({ where: { key: 'channel:EMAIL' } });
+      const pause = await tx.notificationControl.findUnique({ where: { key: `channel:${channel}` } });
       const now = new Date();
       if (pause?.pausedUntil && pause.pausedUntil > now) return pause.pausedUntil;
       const iso = now.toISOString();
       const limits = [
-        { key: `email-rate:minute:${iso.slice(0, 16)}`, max: this.config.get<number>('SMTP_MAX_MESSAGES_PER_MINUTE', 5), next: new Date(Math.floor(now.getTime() / 60000) * 60000 + 60000) },
-        { key: `email-rate:day:${iso.slice(0, 10)}`, max: this.config.get<number>('SMTP_MAX_MESSAGES_PER_DAY', 100), next: new Date(`${iso.slice(0, 10)}T00:00:00Z`) },
+        { key: `${channel.toLowerCase()}-rate:minute:${iso.slice(0, 16)}`, max: channel === 'SMS' ? this.config.get<number>('GO_SMS_MAX_MESSAGES_PER_MINUTE', 10) : this.config.get<number>('SMTP_MAX_MESSAGES_PER_MINUTE', 5), next: new Date(Math.floor(now.getTime() / 60000) * 60000 + 60000) },
+        { key: `${channel.toLowerCase()}-rate:day:${iso.slice(0, 10)}`, max: channel === 'SMS' ? this.config.get<number>('GO_SMS_MAX_MESSAGES_PER_DAY', 500) : this.config.get<number>('SMTP_MAX_MESSAGES_PER_DAY', 100), next: new Date(`${iso.slice(0, 10)}T00:00:00Z`) },
       ];
       limits[1]!.next = new Date(limits[1]!.next.getTime() + 86400000);
       for (const bucket of limits) {
@@ -86,8 +90,8 @@ export class NotificationRepository {
     });
   }
 
-  async pause(code: string, until: Date) {
-    await this.prisma.notificationControl.upsert({ where: { key: 'channel:EMAIL' }, create: { key: 'channel:EMAIL', pausedUntil: until, reason: code }, update: { pausedUntil: until, reason: code } });
+  async pause(code: string, until: Date, channel: NotificationChannel = 'EMAIL') {
+    await this.prisma.notificationControl.upsert({ where: { key: `channel:${channel}` }, create: { key: `channel:${channel}`, pausedUntil: until, reason: code }, update: { pausedUntil: until, reason: code } });
   }
 
   async submitted(delivery: NotificationDelivery) {
@@ -115,7 +119,7 @@ export class NotificationRepository {
       const failed = deliveries.some((d) => d.status === 'FAILED');
       const allSkipped = deliveries.length > 0 && deliveries.every((d) => d.status === 'SKIPPED');
       const status = unresolved ? 'PENDING' : failed ? 'FAILED' : accepted ? 'SENT' : 'PENDING';
-      await tx.notificationOutbox.update({ where: { id: outboxId }, data: { status, attempts: deliveries.reduce((n, d) => n + d.attempts, 0), sentAt: status === 'SENT' ? new Date() : null, lastError: deliveries.find((d) => ['FAILED', 'BLOCKED', 'UNKNOWN'].includes(d.status))?.lastErrorCode ?? null, ...(allSkipped ? { skipReason: 'ALL_DELIVERIES_SKIPPED' } : {}), ...(!unresolved && accountEvent(outbox.eventType) ? { payload: { redacted: true } } : {}) } });
+      await tx.notificationOutbox.update({ where: { id: outboxId }, data: { status, attempts: deliveries.reduce((n, d) => n + d.attempts, 0), sentAt: status === 'SENT' ? new Date() : null, lastError: deliveries.find((d) => ['FAILED', 'BLOCKED', 'UNKNOWN'].includes(d.status))?.lastErrorCode ?? null, ...(allSkipped ? { skipReason: 'ALL_DELIVERIES_SKIPPED' } : {}), ...(!unresolved && sensitiveEvent(outbox.eventType) ? { payload: { redacted: true } } : {}) } });
     };
     if (db) await summarize(db);
     else await this.prisma.$transaction(summarize);
@@ -129,7 +133,9 @@ export class NotificationRepository {
     const retention = new Date(Date.now() - 30 * 86400000);
     // No useful account token lasts 30 days. Purge material even for ambiguous/manual-review records.
     await this.prisma.notificationOutbox.updateMany({ where: { eventType: { in: ['ACCOUNT_INVITATION', 'PASSWORD_RESET_REQUESTED'] }, createdAt: { lt: retention }, deliveries: { none: { status: 'PROCESSING' } } }, data: { payload: { redacted: true } } });
+    await this.prisma.notificationOutbox.updateMany({ where: { eventType: 'PHONE_OTP_REQUESTED', createdAt: { lt: new Date(Date.now() - 86400000) }, deliveries: { none: { status: 'PROCESSING' } } }, data: { payload: { redacted: true } } });
     await this.prisma.notificationControl.deleteMany({ where: { key: { startsWith: 'email-rate:' }, updatedAt: { lt: new Date(Date.now() - 2 * 86400000) } } });
+    await this.prisma.notificationControl.deleteMany({ where: { key: { startsWith: 'sms-rate:' }, updatedAt: { lt: new Date(Date.now() - 2 * 86400000) } } });
     await this.prisma.notificationControl.deleteMany({ where: { key: { startsWith: 'worker:' }, updatedAt: { lt: retention } } });
   }
 }

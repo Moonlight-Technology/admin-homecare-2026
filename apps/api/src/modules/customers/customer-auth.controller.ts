@@ -23,7 +23,7 @@ export class CustomerAuthController {
   @Post('register')
   @ApiOperation({
     summary: 'Create a customer account and sign in',
-    description: 'Returns a session and an SMS challenge for the phone number. The number stays unverified until the code is confirmed at otp/verify. 409 CUSTOMER_PHONE_TAKEN / CUSTOMER_EMAIL_TAKEN for duplicates. SMS delivery is off until the GoSMS contract is confirmed.',
+    description: 'Returns a session and an SMS challenge for the phone number. The number stays unverified until the code is confirmed at otp/verify. 409 CUSTOMER_PHONE_TAKEN / CUSTOMER_EMAIL_TAKEN for duplicates. SMS requires a running notification worker and confirmed GoSMS configuration.',
   })
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
