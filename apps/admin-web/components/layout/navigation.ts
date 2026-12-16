@@ -30,6 +30,7 @@ export const PLATFORM_NAV: NavItem[] = [
   { label: 'Order', href: '/admin/orders', icon: ClipboardList, permission: 'order:read-all', ready: true },
   { label: 'Keuangan', href: '/admin/finance', icon: Wallet, permission: 'finance:read', ready: true },
   { label: 'Pengguna', href: '/admin/users', icon: UserCog, permission: 'platform-user:read', ready: true },
+  { label: 'Customer', href: '/admin/customers', icon: Users, permission: 'platform-user:read', ready: true },
   { label: 'Audit Log', href: '/admin/audit-logs', icon: ScrollText, permission: 'audit:read', ready: true },
 ];
 
