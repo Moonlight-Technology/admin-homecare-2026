@@ -34,6 +34,8 @@ type SmsLogPage = {
   total: number;
   page: number;
   limit: number;
+  queuedOutbox: Array<{ id: string; entityType: string; entityId: string; status: string; createdAt: string; materializedAt: string | null; skipReason: string | null }>;
+  queuedTotal: number;
   workerLastSeenAt: string | null;
   smsPause: { reason: string | null; pausedUntil: string | null } | null;
 };
@@ -70,6 +72,17 @@ export default function SmsLogsPage() {
       <p className="mt-1 text-muted">{heartbeat ? `Terakhir aktif ${formatDateTime(heartbeat)}` : 'Cek proses worker jika belum ada SMS yang diproses.'}</p>
       {logs.data?.smsPause && <p className="mt-2 text-warning">Kanal SMS dijeda sampai {formatDateTime(logs.data.smsPause.pausedUntil!)} ({logs.data.smsPause.reason ?? 'alasan tidak tersedia'}).</p>}
     </Card>
+    {logs.data && logs.data.queuedTotal > 0 && <Card className="mb-4">
+      <div className="border-b border-line p-4 sm:p-5">
+        <h2 className="font-semibold text-ink">OTP belum masuk proses kirim GoSMS ({logs.data.queuedTotal})</h2>
+        <p className="mt-1 text-sm text-muted">Audit mencatat permintaan OTP saat masuk antrean. Entri di bawah belum punya catatan pengiriman; cek worker, mode live, SMS enabled, dan waktu mulai live.</p>
+      </div>
+      <ul className="divide-y divide-line">{logs.data.queuedOutbox.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm sm:px-5">
+        <div><p className="font-medium text-ink">{item.entityType} · {item.entityId}</p><p className="text-xs text-muted">{formatDateTime(item.createdAt)}</p></div>
+        <Badge tone={item.skipReason ? 'warning' : 'neutral'}>{item.skipReason ? `Dilewati: ${item.skipReason}` : item.materializedAt ? 'Belum ada hasil pengiriman' : 'Menunggu worker'}</Badge>
+      </li>)}</ul>
+      {logs.data.queuedTotal > logs.data.queuedOutbox.length && <p className="border-t border-line px-4 py-3 text-xs text-muted sm:px-5">Menampilkan {logs.data.queuedOutbox.length} antrean terbaru.</p>}
+    </Card>}
     <Card>
       <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_220px] sm:p-5">
         <Input icon={Search} aria-label="Cari log GoSMS" placeholder="Cari ID pesan, kode error, atau ID entitas" maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />

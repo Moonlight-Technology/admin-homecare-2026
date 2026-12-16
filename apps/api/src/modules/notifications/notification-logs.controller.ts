@@ -33,7 +33,7 @@ export class NotificationLogsController {
         { outbox: { entityId: { contains: query.search, mode: 'insensitive' } } },
       ] } : {}),
     };
-    const [deliveries, total, heartbeat, pause] = await Promise.all([
+    const [deliveries, total, queuedOutbox, queuedTotal, heartbeat, pause] = await Promise.all([
       this.prisma.notificationDelivery.findMany({
         where,
         orderBy: [{ createdAt: query.sortOrder }, { id: query.sortOrder }],
@@ -45,11 +45,20 @@ export class NotificationLogsController {
         },
       }),
       this.prisma.notificationDelivery.count({ where }),
+      this.prisma.notificationOutbox.findMany({
+        where: { eventType: 'PHONE_OTP_REQUESTED', deliveries: { none: {} } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, entityType: true, entityId: true, status: true, createdAt: true, materializedAt: true, skipReason: true },
+      }),
+      this.prisma.notificationOutbox.count({ where: { eventType: 'PHONE_OTP_REQUESTED', deliveries: { none: {} } } }),
       this.prisma.notificationControl.findFirst({ where: { key: { startsWith: 'worker:' } }, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } }),
       this.prisma.notificationControl.findUnique({ where: { key: 'channel:SMS' }, select: { reason: true, pausedUntil: true } }),
     ]);
     return {
       ...paginate(deliveries, total, query),
+      queuedOutbox,
+      queuedTotal,
       workerLastSeenAt: heartbeat?.updatedAt ?? null,
       smsPause: pause?.pausedUntil && pause.pausedUntil > new Date() ? pause : null,
     };

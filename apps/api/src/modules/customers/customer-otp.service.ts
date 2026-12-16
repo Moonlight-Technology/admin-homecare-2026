@@ -59,7 +59,7 @@ export class CustomerOtpService {
       const id = randomUUID();
       const created = await tx.customerOtpChallenge.create({ data: { id, customerId, purpose: PURPOSE, phone, codeHash: this.hash(id, code), expiresAt, createdAt: now }, select: { id: true } });
       await this.outbox.enqueue({ eventType: 'PHONE_OTP_REQUESTED', entityType: 'CustomerOtpChallenge', entityId: created.id, payload: { phone, code, expiresAt: expiresAt.toISOString() } }, tx);
-      await this.audit.record({ ...source, actorId: customerId }, { event: 'CUSTOMER_OTP_SENT', entityType: 'Customer', entityId: customerId, after: { purpose: PURPOSE, phone: maskPhone(phone) } }, tx);
+      await this.audit.record({ ...source, actorId: customerId }, { event: 'CUSTOMER_OTP_QUEUED', entityType: 'Customer', entityId: customerId, after: { purpose: PURPOSE, phone: maskPhone(phone) } }, tx);
       return created;
     });
     return {
