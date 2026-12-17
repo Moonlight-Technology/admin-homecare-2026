@@ -2,13 +2,19 @@
 
 Dihasilkan oleh `pnpm contracts:generate`. Panduan penggunaan: [SWAGGER.md](SWAGGER.md).
 
-Total: **199 operasi**. Path sudah menyertakan prefix API.
+Total: **205 operasi**. Path sudah menyertakan prefix API.
 
 ## Health
 
 | Method | Endpoint | Akses / permission | Request body |
 |---|---|---|---|
 | GET | `/api/v1/health` | public | — |
+
+## Notifications
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/notifications/sms` | audit:read | — |
 
 ## Audit
 
@@ -79,6 +85,21 @@ Total: **199 operasi**. Path sudah menyertakan prefix API.
 | GET | `/api/v1/customer/me` | customer | — |
 | PATCH | `/api/v1/customer/me` | customer | CustomerUpdateProfileDto |
 | GET | `/api/v1/customer/vouchers` | customer | — |
+
+## Admin: Customers
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/admin/customers` | platform-user:read | — |
+
+## Customer: Consultations
+
+| Method | Endpoint | Akses / permission | Request body |
+|---|---|---|---|
+| GET | `/api/v1/customer/consultations` | customer | — |
+| GET | `/api/v1/customer/consultations/{roomId}` | customer | — |
+| DELETE | `/api/v1/customer/consultations/{roomId}` | customer | — |
+| POST | `/api/v1/customer/consultations/{roomId}/messages` | customer | SendConsultationMessageDto |
 
 ## Customer: Orders
 
